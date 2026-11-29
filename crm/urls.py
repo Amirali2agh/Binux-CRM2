@@ -14,6 +14,11 @@ urlpatterns = [
     path("customers/new/", views.customer_create, name="customer_create"),
     path("customers/assign/", views.customer_assignment, name="customer_assignment"),
     path(
+        "customers/assign-by-phone/",
+        views.customer_phone_assignment,
+        name="customer_phone_assignment",
+    ),
+    path(
         "customers/assignments/<int:assignment_pk>/reclaim/",
         views.customer_assignment_reclaim,
         name="customer_assignment_reclaim",

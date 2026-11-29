@@ -241,3 +241,18 @@ class CustomerAssignmentForm(forms.Form):
                 else:
                     cleaned["selected_numbers"] = list(dict.fromkeys(parsed))
         return cleaned
+
+
+class CustomerPhoneAssignmentForm(forms.Form):
+    phone = forms.CharField(label="شماره تلفن ذخیره‌شده", max_length=64, strip=False)
+    assignee = forms.ModelChoiceField(
+        queryset=get_user_model().objects.filter(
+            is_active=True, groups__name="CRM Marketer"
+        ).distinct().order_by("username"),
+        label="ارجاع به بازاریاب فعال",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["phone"].widget.attrs.update({"class": "form-control", "inputmode": "tel"})
+        self.fields["assignee"].widget.attrs["class"] = "form-control"

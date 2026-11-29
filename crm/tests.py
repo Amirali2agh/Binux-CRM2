@@ -2512,3 +2512,104 @@ class CustomerAssignmentTests(TestCase):
         self.assertEqual(response.status_code, 404)
         customer.refresh_from_db()
         self.assertEqual(customer.assignee_id, self.recipient.pk)
+
+
+class CustomerPhoneAssignmentTests(TestCase):
+    def setUp(self):
+        self.manager = create_manager_user("phone-assignment-manager")
+        marketer_group, _ = Group.objects.get_or_create(name="CRM Marketer")
+        self.marketer = get_user_model().objects.create_user(username="phone-assignment-marketer")
+        self.marketer.groups.add(marketer_group)
+        self.url = reverse("crm:customer_phone_assignment")
+        self.client.force_login(self.manager)
+
+    def submit(self, phone="09120001122", assignee=None):
+        return self.client.post(self.url, {
+            "phone": phone,
+            "assignee": (assignee or self.marketer).pk,
+        })
+
+    def test_manager_can_assign_exactly_matched_customer_and_record_attribution(self):
+        customer = Customer.objects.create(name="Phone match", phone="09120001122")
+        response = self.submit()
+        self.assertEqual(response.status_code, 200)
+        customer.refresh_from_db()
+        self.assertEqual(customer.assignee_id, self.marketer.pk)
+        assignment = customer.assignment_history.get()
+        self.assertEqual(assignment.assigned_by, self.manager)
+        self.assertEqual(assignment.assignee, self.marketer)
+        self.assertContains(response, "با موفقیت تخصیص یافت")
+
+    def test_lookup_matches_all_stored_phone_fields_without_normalization(self):
+        customer = Customer.objects.create(name="Secondary phone", phone_secondary="09120001122")
+        self.submit()
+        customer.refresh_from_db()
+        self.assertEqual(customer.assignee_id, self.marketer.pk)
+
+    def test_same_customer_matching_in_multiple_fields_is_one_result(self):
+        customer = Customer.objects.create(
+            name="Repeated slot", phone="09120001122", phone_tertiary="09120001122"
+        )
+        response = self.submit()
+        customer.refresh_from_db()
+        self.assertEqual(customer.assignee_id, self.marketer.pk)
+        self.assertContains(response, "با موفقیت تخصیص یافت")
+
+    def test_unknown_phone_does_not_assign(self):
+        response = self.submit(phone="unknown-stored-phone")
+        self.assertContains(response, "پیدا نشد")
+        self.assertFalse(Customer.objects.exists())
+
+    def test_duplicate_customer_matches_are_rejected_without_mutation(self):
+        first = Customer.objects.create(name="Duplicate one", phone="09120001122")
+        second = Customer.objects.create(name="Duplicate two", phone_secondary="09120001122")
+        response = self.submit()
+        self.assertContains(response, "چند مشتری")
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertIsNone(first.assignee_id)
+        self.assertIsNone(second.assignee_id)
+        self.assertFalse(first.assignment_history.exists())
+        self.assertFalse(second.assignment_history.exists())
+
+    def test_existing_assignment_is_not_overwritten(self):
+        current = get_user_model().objects.create_user(username="existing-phone-owner")
+        customer = Customer.objects.create(name="Already assigned", phone="09120001122", assignee=current)
+        response = self.submit()
+        customer.refresh_from_db()
+        self.assertEqual(customer.assignee_id, current.pk)
+        self.assertContains(response, "مسئول قبلی حفظ شد")
+        self.assertFalse(customer.assignment_history.exists())
+
+    def test_inactive_or_non_marketer_recipient_is_rejected_without_mutation(self):
+        customer = Customer.objects.create(name="Invalid recipient target", phone="09120001122")
+        inactive = get_user_model().objects.create_user(username="inactive-phone-marketer", is_active=False)
+        inactive.groups.add(Group.objects.get(name="CRM Marketer"))
+        manager_recipient = create_manager_user("manager-phone-recipient")
+        for recipient in (inactive, manager_recipient):
+            with self.subTest(recipient=recipient.username):
+                response = self.submit(assignee=recipient)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("assignee", response.context["form"].errors)
+                customer.refresh_from_db()
+                self.assertIsNone(customer.assignee_id)
+                self.assertFalse(customer.assignment_history.exists())
+
+    def test_only_manager_can_access_or_submit_phone_assignment(self):
+        customer = Customer.objects.create(name="Protected phone target", phone="09120001122")
+        self.client.force_login(self.marketer)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.submit().status_code, 403)
+        customer.refresh_from_db()
+        self.assertIsNone(customer.assignee_id)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_phone_assignment_link_is_manager_only_and_page_is_rtl(self):
+        manager_page = self.client.get(reverse("crm:customer_list"))
+        self.assertContains(manager_page, reverse("crm:customer_phone_assignment"))
+        self.assertContains(manager_page, "تخصیص مشتری")
+        self.assertContains(self.client.get(self.url), 'dir="rtl"')
+        self.client.force_login(self.marketer)
+        marketer_page = self.client.get(reverse("crm:customer_list"))
+        self.assertNotContains(marketer_page, reverse("crm:customer_phone_assignment"))
