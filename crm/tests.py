@@ -2613,3 +2613,58 @@ class CustomerPhoneAssignmentTests(TestCase):
         self.client.force_login(self.marketer)
         marketer_page = self.client.get(reverse("crm:customer_list"))
         self.assertNotContains(marketer_page, reverse("crm:customer_phone_assignment"))
+class TeamUserListTests(TestCase):
+    def setUp(self):
+        self.manager = create_manager_user("team-list-manager")
+        self.url = reverse("crm:team_user_list")
+        self.client.force_login(self.manager)
+
+    def test_manager_sees_name_username_and_last_login_without_authentication_secrets(self):
+        last_login = timezone.now().replace(microsecond=0)
+        user = get_user_model().objects.create_user(
+            username="team-list-member",
+            first_name="Sample",
+            last_name="Member",
+            password="synthetic-user-list-password",
+            last_login=last_login,
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sample Member")
+        self.assertContains(response, "team-list-member")
+        self.assertContains(response, "لیست کاربران")
+        self.assertContains(response, 'datetime="%s"' % last_login.isoformat())
+        self.assertNotContains(response, "synthetic-user-list-password")
+        self.assertNotContains(response, "password")
+
+    def test_user_without_last_login_has_never_logged_in_state(self):
+        user = get_user_model().objects.create_user(
+            username="never-logged-in", first_name="No", last_name="Login"
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "هرگز وارد نشده")
+        self.assertContains(response, "No Login")
+
+    def test_manager_navigation_links_to_read_only_team_list(self):
+        response = self.client.get(self.url)
+
+        self.assertContains(response, reverse("crm:team_user_list"))
+        self.assertContains(response, 'aria-current="page"')
+        self.assertEqual(self.client.post(self.url).status_code, 405)
+
+    def test_marketer_and_anonymous_user_cannot_access_user_list(self):
+        marketer = get_user_model().objects.create_user(username="team-list-marketer")
+        marketer.groups.add(Group.objects.get_or_create(name="CRM Marketer")[0])
+        self.client.force_login(marketer)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        nav = self.client.get(reverse("crm:customer_list"))
+        self.assertNotContains(nav, reverse("crm:team_user_list"))
+        self.client.logout()
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)

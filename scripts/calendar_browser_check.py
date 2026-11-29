@@ -187,6 +187,22 @@ async def main():
                 f"User-management page overflows at {width}px: {dimensions}"
             )
 
+        response = await page.goto(f"{BASE_URL}/management/users/")
+        assert response and response.status == 200
+        assert await page.get_by_role("heading", name="لیست کاربران").count() == 1
+        assert await page.get_by_role("link", name="لیست کاربران").count() == 1
+        assert await page.locator(".customer-table").get_by_text("calendar-ci").count() == 1
+        assert await page.locator(".customer-table").get_by_text("dashboard-ci-marketer").count() == 1
+        for width in (1440, 390, 320):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            dimensions = await page.evaluate(
+                "({viewport: document.documentElement.clientWidth, "
+                "document: document.documentElement.scrollWidth})"
+            )
+            assert dimensions["document"] <= dimensions["viewport"], (
+                f"Team-user list overflows at {width}px: {dimensions}"
+            )
+
         response = await page.goto(f"{BASE_URL}/customers/assign/")
         assert response and response.status == 200
         assert await page.get_by_role("heading", name="ارجاع مشتریان").count() == 1
