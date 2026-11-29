@@ -905,6 +905,11 @@ textarea.form-control { min-height: 90px; resize: vertical; }
 .dashboard-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .dashboard-chart-card { min-width: 0; }
 .dashboard-pie { width: 170px; height: 170px; margin: 14px auto 20px; border-radius: 50%; border: 1px solid #d7e1ee; }
+.dashboard-pie--empty { display: grid; place-items: center; background: #f2f5f9; border-style: dashed; color: #657389; font-size: 28px; }
+.daily-trend-bars { display: grid; gap: 5px; margin: 12px 0 20px; padding: 0; list-style: none; }
+.daily-trend-bars li { height: 8px; border-radius: 5px; background: #edf1f6; overflow: hidden; }
+.daily-trend-bars li span { display: block; height: 100%; min-width: 0; border-radius: inherit; background: #5579b1; }
+.dashboard-trend-card { grid-column: 1 / -1; }
 .dashboard-chart-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .dashboard-chart-table th,
 .dashboard-chart-table td { overflow-wrap: anywhere; }
@@ -933,6 +938,8 @@ html[data-theme="dark"] .calendar-empty {
   color: #fff;
   border-color: #626262;
 }
+html[data-theme="dark"] .dashboard-pie--empty { background: #5c5c5c; color: #fff; border-color: #888; }
+html[data-theme="dark"] .daily-trend-bars li { background: #626262; }
 html[data-theme="dark"] .topbar {
   border-bottom-color: #626262;
 }

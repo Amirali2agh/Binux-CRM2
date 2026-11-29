@@ -43,22 +43,26 @@
   <article><h2>بی‌پاسخ / تماس مجدد</h2><strong>{{ totals.unanswered }}</strong></article>
   <article><h2>نتیجهٔ نامشخص</h2><strong>{{ totals.unknown }}</strong></article>
 </section>
-{% if totals.total %}
 <section class="dashboard-charts" aria-label="نمودارهای تماس">
   <article class="dashboard-chart-card">
     <h2>توزیع نتایج تماس</h2>
-    <div class="dashboard-pie" role="img" aria-label="توزیع نتایج تماس‌ها" style="{{ outcome_pie_style }}"></div>
+    {% if totals.total %}<div class="dashboard-pie" role="img" aria-label="توزیع نتایج تماس‌ها" style="{{ outcome_pie_style }}"></div>{% else %}<div class="dashboard-pie dashboard-pie--empty" role="img" aria-label="در این بازه تماسی برای نمایش نتایج وجود ندارد"><span aria-hidden="true">۰</span></div><p>داده‌ای برای نمایش وجود ندارد.</p>{% endif %}
     <table class="dashboard-chart-table"><caption>تعداد تماس بر اساس نتیجه</caption><thead><tr><th scope="col">نتیجه</th><th scope="col">تعداد</th></tr></thead><tbody>{% for item in outcome_segments %}<tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>{% endfor %}</tbody></table>
   </article>
   <article class="dashboard-chart-card">
     <h2>تماس به تفکیک بازاریاب مسئول فعلی</h2>
-    {% if assigned_segments %}<div class="dashboard-pie" role="img" aria-label="تعداد تماس‌ها به تفکیک بازاریاب مسئول فعلی" style="{{ assignee_pie_style }}"></div>{% else %}<p>هیچ تماسی به بازاریاب مسئول منتسب نیست.</p>{% endif %}
+    {% if assigned_segments %}<div class="dashboard-pie" role="img" aria-label="تعداد تماس‌ها به تفکیک بازاریاب مسئول فعلی" style="{{ assignee_pie_style }}"></div>{% else %}<div class="dashboard-pie dashboard-pie--empty" role="img" aria-label="هیچ تماسی به بازاریاب مسئول فعلی منتسب نیست"><span aria-hidden="true">۰</span></div><p>هیچ تماسی به بازاریاب مسئول منتسب نیست.</p>{% endif %}
     <table class="dashboard-chart-table"><caption>تعداد تماس بر اساس بازاریاب مسئول فعلی</caption><thead><tr><th scope="col">بازاریاب مسئول</th><th scope="col">تعداد</th></tr></thead><tbody>{% for item in assigned_segments %}<tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>{% empty %}<tr><td colspan="2">بدون تماس منتسب</td></tr>{% endfor %}</tbody></table>
   </article>
+  <article class="dashboard-chart-card dashboard-trend-card">
+    <h2>روند روزانهٔ تماس‌ها (۳۰ روز اخیر)</h2>
+    <ol class="daily-trend-bars" aria-hidden="true">{% for day in daily_trend %}<li><span style="width: {{ day.bar_width }}%"></span></li>{% endfor %}</ol>
+    <div class="table-wrap"><table class="dashboard-chart-table"><caption>تعداد تماس‌ها در هر روز بر اساس تاریخ ثبت تماس</caption><thead><tr><th scope="col">روز</th><th scope="col">تعداد تماس</th></tr></thead><tbody>{% for day in daily_trend %}<tr><td><time datetime="{{ day.date }}">{{ day.label }}</time></td><td>{{ day.count }}</td></tr>{% endfor %}</tbody></table></div>
+  </article>
 </section>
-{% elif has_provider_calls %}
+{% if not totals.total and has_provider_calls %}
 <p class="empty-state" role="status">با فیلترهای انتخاب‌شده تماسی پیدا نشد.</p>
-{% else %}
+{% elif not totals.total %}
 <p class="empty-state" role="status">هنوز تماس ثبت نشده است.</p>
 {% endif %}
 {% endblock %}
