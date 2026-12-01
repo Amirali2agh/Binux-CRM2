@@ -469,6 +469,7 @@ html:not(.js-ready) .group-title-nojs { display: flex; align-items: center; min-
   overflow-x: auto;
   scrollbar-color: #bdd1e9 #f4f7fb;
 }
+.team-user-list .table-wrap { overflow-x: auto; }
 .mobile-cell-label {
   display: none;
 }

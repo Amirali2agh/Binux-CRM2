@@ -63,7 +63,7 @@
           <svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg>
         </button>
         <div class="group-title-nojs"><svg class="icon group-icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>مدیریت</span></div>
-        <div class="submenu" id="submenu-management"><a href="{% url 'crm:manager_dashboard' %}"{% if current_page == 'manager_dashboard' %} aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>داشبورد تماس‌ها</span></a></div>
+        <div class="submenu" id="submenu-management"><a href="{% url 'crm:manager_dashboard' %}"{% if current_page == 'manager_dashboard' %} aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>داشبورد تماس‌ها</span></a><a href="{% url 'crm:team_user_list' %}"{% if current_page == 'team_user_list' %} aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>لیست کاربران</span></a></div>
       </div>
       {% endif %}
     </nav>

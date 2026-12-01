@@ -320,6 +320,25 @@ def manager_call_dashboard(request):
 @login_required
 @manager_required
 @require_safe
+def team_user_list(request):
+    users = get_user_model().objects.order_by("username")
+    manager_section = {"title": "مدیریت", "slug": "management", "icon": "people"}
+    return render(
+        request,
+        "crm/team_user_list.html",
+        {
+            "sections": SECTIONS,
+            "section": manager_section,
+            "page": {"title": "لیست کاربران", "description": "اطلاعات ورود اعضای تیم"},
+            "current_page": "team_user_list",
+            "users": users,
+        },
+    )
+
+
+@login_required
+@manager_required
+@require_safe
 def display_page(request, page_key):
     section, page = PAGES[page_key]
     return render(

@@ -7,6 +7,7 @@ app_name = "crm"
 urlpatterns = [
     path("", views.home, name="home"),
     path("management/dashboard/", views.manager_call_dashboard, name="manager_dashboard"),
+    path("management/users/", views.team_user_list, name="team_user_list"),
     path("internal/calendar/", views.calendar_view, name="calendar"),
     path("internal/settings/users/", views.user_management, name="user_management"),
     path("customers/", views.customer_list, name="customer_list"),

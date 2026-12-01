@@ -1,0 +1,24 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<section class="page-heading" aria-labelledby="page-title">
+  <div><h1 id="page-title">لیست کاربران</h1><p class="page-lead">نام، نام کاربری و آخرین ورود اعضای تیم.</p></div>
+</section>
+<section class="display-surface team-user-list" aria-labelledby="team-users-title">
+  <h2 id="team-users-title">اعضای تیم</h2>
+  <div class="table-wrap">
+    <table class="customer-table">
+      <caption>نام و آخرین ورود کاربران تیم</caption>
+      <thead><tr><th scope="col">نام</th><th scope="col">نام کاربری</th><th scope="col">آخرین ورود</th></tr></thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td>{{ user.get_full_name|default:"—" }}</td>
+          <td><bdi dir="ltr">{{ user.username }}</bdi></td>
+          <td>{% if user.last_login %}<time datetime="{{ user.last_login|date:'c' }}">{{ user.last_login|date:'SHORT_DATETIME_FORMAT' }}</time>{% else %}هرگز وارد نشده{% endif %}</td>
+        </tr>
+        {% empty %}<tr><td colspan="3">کاربری برای نمایش وجود ندارد.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
