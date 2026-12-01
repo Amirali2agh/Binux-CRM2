@@ -34,6 +34,7 @@ from .integrations.noghtefone.signatures import signature_is_valid
 from .forms import (
     CallOutcomeForm,
     CustomerForm,
+    CustomerPhoneAssignmentForm,
     TeamUserCreationForm,
     TeamUserUpdateForm,
 )
@@ -542,6 +543,75 @@ def customer_assignment(request):
         "outcomes": outcomes,
         "assignments": assignments,
         "active_assignment_count": assignments.filter(reclaimed_at__isnull=True).count(),
+    })
+
+
+@login_required
+@manager_required
+@require_http_methods(["GET", "POST"])
+def customer_phone_assignment(request):
+    form = CustomerPhoneAssignmentForm(request.POST or None)
+    outcome = None
+    if request.method == "POST" and form.is_valid():
+        phone = form.cleaned_data["phone"]
+        matches = list(
+            Customer.objects.filter(
+                Q(phone=phone)
+                | Q(phone_secondary=phone)
+                | Q(phone_tertiary=phone)
+            ).distinct().select_related("assignee")[:2]
+        )
+        if not matches:
+            outcome = {"kind": "not-found"}
+        elif len(matches) > 1:
+            outcome = {"kind": "duplicate"}
+        else:
+            customer = matches[0]
+            if customer.assignee_id:
+                outcome = {
+                    "kind": "already-assigned",
+                    "customer": customer,
+                    "assignee": customer.assignee.get_username(),
+                }
+            elif customer.archived_at or customer.trashed_at or customer.status == Customer.Status.COMPLETED:
+                outcome = {"kind": "ineligible", "customer": customer}
+            else:
+                recipient = form.cleaned_data["assignee"]
+                now = timezone.now()
+                with transaction.atomic():
+                    changed = Customer.objects.filter(
+                        pk=customer.pk,
+                        assignee__isnull=True,
+                        archived_at__isnull=True,
+                        trashed_at__isnull=True,
+                    ).exclude(status=Customer.Status.COMPLETED).update(
+                        assignee=recipient, updated_at=now
+                    )
+                    if changed:
+                        CustomerAssignment.objects.create(
+                            customer=customer,
+                            assigned_by=request.user,
+                            assignee=recipient,
+                            assigned_at=now,
+                        )
+                if changed:
+                    outcome = {"kind": "assigned", "customer": customer}
+                else:
+                    customer.refresh_from_db()
+                    outcome = {
+                        "kind": "changed",
+                        "customer": customer,
+                        "assignee": customer.assignee.get_username() if customer.assignee_id else "",
+                    }
+
+    section, _ = PAGES["customer_list"]
+    return render(request, "crm/customer_phone_assignment.html", {
+        "sections": SECTIONS,
+        "section": section,
+        "page": {"title": "تخصیص مشتری", "description": "تخصیص یک مشتری به بازاریاب با شماره تلفن ذخیره‌شده"},
+        "current_page": "customer_phone_assignment",
+        "form": form,
+        "outcome": outcome,
     })
 
 

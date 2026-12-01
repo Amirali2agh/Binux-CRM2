@@ -1,0 +1,34 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<section class="page-heading" aria-labelledby="page-title">
+  <div><h1 id="page-title">تخصیص مشتری</h1><p class="page-lead">یک شمارهٔ ذخیره‌شده را برای پیدا کردن دقیق یک مشتری وارد کنید.</p></div>
+  <a class="secondary-action" href="{% url 'crm:customer_list' %}">بازگشت به فهرست مشتریان</a>
+</section>
+<section class="display-surface assignment-surface" aria-labelledby="phone-assignment-title">
+  <h2 id="phone-assignment-title">ارجاع با شماره تلفن</h2>
+  <form method="post" class="customer-assignment-form">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <label>{{ form.phone.label }}{{ form.phone }}{{ form.phone.errors }}</label>
+    <label>{{ form.assignee.label }}{{ form.assignee }}{{ form.assignee.errors }}</label>
+    <button class="primary-action" type="submit">بررسی و تخصیص</button>
+  </form>
+</section>
+{% if outcome %}
+<section class="display-surface assignment-surface" aria-live="polite" role="status">
+  {% if outcome.kind == 'assigned' %}
+    <p>مشتری {{ outcome.customer.customer_number }} ({{ outcome.customer.name|default:'بدون نام' }}) با موفقیت تخصیص یافت.</p>
+  {% elif outcome.kind == 'not-found' %}
+    <p>مشتری با این شماره پیدا نشد؛ تخصیصی انجام نشد.</p>
+  {% elif outcome.kind == 'duplicate' %}
+    <p>این شماره با چند مشتری مطابقت دارد. ابتدا اطلاعات تکراری را دستی اصلاح کنید؛ تخصیصی انجام نشد.</p>
+  {% elif outcome.kind == 'already-assigned' %}
+    <p>مشتری {{ outcome.customer.customer_number }} قبلاً به {{ outcome.assignee }} تخصیص یافته است؛ مسئول قبلی حفظ شد.</p>
+  {% elif outcome.kind == 'ineligible' %}
+    <p>مشتری {{ outcome.customer.customer_number }} در وضعیت فعلی قابل تخصیص نیست.</p>
+  {% else %}
+    <p>اطلاعات مشتری هم‌زمان تغییر کرد؛ وضعیت را دوباره بررسی کنید. مسئول فعلی: {{ outcome.assignee|default:'بدون مسئول' }}.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

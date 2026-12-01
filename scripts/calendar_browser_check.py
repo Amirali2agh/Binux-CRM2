@@ -205,6 +205,21 @@ async def main():
                 f"Customer-assignment page overflows at {width}px: {dimensions}"
             )
 
+        response = await page.goto(f"{BASE_URL}/customers/assign-by-phone/")
+        assert response and response.status == 200
+        assert await page.get_by_role("heading", name="تخصیص مشتری").count() == 1
+        assert await page.get_by_label("شماره تلفن ذخیره‌شده").is_visible()
+        assert await page.get_by_label("ارجاع به بازاریاب فعال").is_visible()
+        for width in (1440, 390, 320):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            dimensions = await page.evaluate(
+                "({viewport: document.documentElement.clientWidth, "
+                "document: document.documentElement.scrollWidth})"
+            )
+            assert dimensions["document"] <= dimensions["viewport"], (
+                f"Phone-assignment page overflows at {width}px: {dimensions}"
+            )
+
         response = await page.goto(f"{BASE_URL}/management/dashboard/")
         assert response and response.status == 200
         assert await page.locator("html").get_attribute("dir") == "rtl"
