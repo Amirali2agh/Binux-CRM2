@@ -38,7 +38,7 @@ from .forms import (
     TeamUserCreationForm,
     TeamUserUpdateForm,
 )
-from .jalali_calendar import build_month
+from .jalali_calendar import build_month, to_persian_digits
 from .models import CallEvent, CallRecord, CallSyncRun, Customer, CustomerAssignment
 from .roles import (
     MARKETER_GROUP,
@@ -218,9 +218,11 @@ def manager_call_dashboard(request):
         .distinct()
     )
     marketer_ids = {str(user.pk) for user in marketers}
+    now = timezone.now()
     calls = CallRecord.objects.select_related("customer__assignee").filter(
         external_id__isnull=False,
-        called_at__gte=timezone.now() - timedelta(days=30),
+        called_at__gte=now - timedelta(days=30),
+        called_at__lte=now,
     ).exclude(external_id="")
 
     staff_value = request.GET.get("staff", "")
@@ -250,6 +252,33 @@ def manager_call_dashboard(request):
     }
     if outcome_value in outcome_filters:
         calls = calls.filter(outcome=outcome_filters[outcome_value])
+
+    window_end = timezone.localdate(now)
+    window_start = timezone.localdate(now - timedelta(days=30))
+    daily_counts = {}
+    chart_day = window_start
+    while chart_day <= window_end:
+        daily_counts[chart_day] = 0
+        chart_day += timedelta(days=1)
+    for called_at in calls.values_list("called_at", flat=True).iterator():
+        call_day = timezone.localdate(called_at)
+        if call_day in daily_counts:
+            daily_counts[call_day] += 1
+    peak_daily_count = max(daily_counts.values(), default=0)
+    daily_trend = []
+    for day, count in daily_counts.items():
+        jalali_day = jdatetime.date.fromgregorian(
+            date=day, locale=jdatetime.FA_LOCALE
+        )
+        daily_trend.append({
+            "date": day.isoformat(),
+            "label": (
+                f"{jalali_day.jweekday()} {to_persian_digits(jalali_day.day)} "
+                f"{jalali_day.jmonth()} {to_persian_digits(jalali_day.year)}"
+            ),
+            "count": count,
+            "bar_width": round(count * 100 / peak_daily_count) if peak_daily_count else 0,
+        })
 
     totals = {
         "total": calls.count(),
@@ -303,6 +332,7 @@ def manager_call_dashboard(request):
             "outcome_value": outcome_value if outcome_value in outcome_filters else "",
             "outcome_choices": CallRecord.Outcome.choices,
             "totals": totals,
+            "daily_trend": daily_trend,
             "outcome_segments": outcome_segments,
             "outcome_pie_style": _pie_style(outcome_segments),
             "assigned_segments": assigned_segments,

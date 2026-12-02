@@ -2312,9 +2312,59 @@ class ManagerCallDashboardTests(TestCase):
         response = self.client.get("/management/dashboard/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["totals"]["total"], 0)
+        self.assertTrue(response.context["daily_trend"])
+        self.assertTrue(all(day["count"] == 0 for day in response.context["daily_trend"]))
+        self.assertContains(response, 'aria-label="در این بازه تماسی برای نمایش نتایج وجود ندارد"')
+        self.assertContains(response, 'aria-label="هیچ تماسی به بازاریاب مسئول فعلی منتسب نیست"')
+        self.assertContains(response, "روند روزانهٔ تماس‌ها")
+        self.assertEqual(response.content.decode().count('class="dashboard-pie dashboard-pie--empty"'), 2)
         self.assertContains(response, "هنوز تماس ثبت نشده است")
         self.assertContains(response, "هنوز رویداد وب‌هوکی ثبت نشده")
         self.assertContains(response, "جدیدترین همگام‌سازی API هنوز اجرا نشده است")
+
+    def test_daily_trend_uses_filtered_provider_calls_and_includes_zero_days(self):
+        now = timezone.now()
+        first_day_call_time = now - timedelta(days=5)
+        other_day_call_time = now - timedelta(days=3)
+        customer = Customer.objects.create(name="Daily trend customer", assignee=self.marketer)
+        CallRecord.objects.create(
+            customer=customer,
+            dialed_number="synthetic-trend-answered-one",
+            outcome=CallRecord.Outcome.ANSWERED,
+            external_id="provider-trend-answered-one",
+            called_at=first_day_call_time,
+        )
+        CallRecord.objects.create(
+            customer=customer,
+            dialed_number="synthetic-trend-answered-two",
+            outcome=CallRecord.Outcome.ANSWERED,
+            external_id="provider-trend-answered-two",
+            called_at=first_day_call_time,
+        )
+        CallRecord.objects.create(
+            customer=customer,
+            dialed_number="synthetic-trend-filtered-out",
+            outcome=CallRecord.Outcome.CALL_AGAIN,
+            external_id="provider-trend-filtered-out",
+            called_at=other_day_call_time,
+        )
+        CallRecord.objects.create(
+            customer=customer,
+            dialed_number="synthetic-trend-manual-only",
+            outcome=CallRecord.Outcome.ANSWERED,
+            called_at=first_day_call_time,
+        )
+
+        self.client.force_login(self.manager)
+        response = self.client.get("/management/dashboard/?status=answered")
+
+        self.assertEqual(response.status_code, 200)
+        trend_by_date = {day["date"]: day["count"] for day in response.context["daily_trend"]}
+        self.assertEqual(sum(trend_by_date.values()), 2)
+        self.assertEqual(trend_by_date[timezone.localdate(first_day_call_time).isoformat()], 2)
+        self.assertEqual(trend_by_date[timezone.localdate(other_day_call_time).isoformat()], 0)
+        self.assertGreaterEqual(len(trend_by_date), 30)
+        self.assertContains(response, "تعداد تماس‌ها در هر روز بر اساس تاریخ ثبت تماس")
 
     def test_failed_api_backfill_is_explicitly_marked_as_potentially_partial(self):
         CallSyncRun.objects.create(status=CallSyncRun.Status.FAILED)

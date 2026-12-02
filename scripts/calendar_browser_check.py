@@ -245,8 +245,13 @@ async def main():
         assert await page.get_by_role(
             "img", name="تعداد تماس‌ها به تفکیک بازاریاب مسئول فعلی"
         ).count() == 1
-        assert await page.locator(".dashboard-chart-table caption").count() == 2
+        assert await page.locator(".dashboard-chart-table caption").count() == 3
         assert await page.locator(".dashboard-pie").count() == 2
+        assert await page.get_by_role("heading", name="روند روزانهٔ تماس‌ها (۳۰ روز اخیر)").count() == 1
+        daily_rows = page.locator(".dashboard-trend-card tbody tr")
+        assert await daily_rows.count() >= 30
+        assert await page.locator(".daily-trend-bars li").count() == await daily_rows.count()
+        assert await page.locator(".dashboard-trend-card caption").inner_text() == "تعداد تماس‌ها در هر روز بر اساس تاریخ ثبت تماس"
         chart_background = await page.locator(".dashboard-pie").first.evaluate(
             "el => getComputedStyle(el).backgroundImage"
         )
@@ -260,6 +265,12 @@ async def main():
         await page.locator('select[name="status"]').select_option("call_again")
         await page.get_by_role("button", name="اعمال فیلتر").click()
         assert await page.locator(".dashboard-summary article").first.locator("strong").inner_text() == "1"
+        await page.locator('select[name="status"]').select_option("unknown")
+        await page.get_by_role("button", name="اعمال فیلتر").click()
+        assert await page.locator(".dashboard-summary article").first.locator("strong").inner_text() == "0"
+        assert await page.locator(".dashboard-pie--empty").count() == 2
+        assert await page.locator(".dashboard-chart-table").count() == 3
+        assert await page.locator(".dashboard-trend-card tbody tr").count() >= 30
 
         for width in (1440, 390, 320):
             await page.set_viewport_size({"width": width, "height": 1000})
