@@ -39,7 +39,7 @@ Other documented events (`recording.ready`, `transcript.ready`, `insight.ready`,
 
 ## What gets associated
 
-A call is linked to a customer only when the normalized number belongs to exactly one customer in the whole CRM, on any of that customer's three phone fields, and that customer is not archived or in Trash. These Iranian forms are the same number: `09121234567`, `+989121234567`, `989121234567`, and `9121234567` (Persian digits are accepted). Inbound events use the caller fields; other events use the callee fields. A number that matches nobody is stored as unmatched. A number that matches more than one customer, on any slot, is stored as ambiguous and is not attached.
+A call is linked to a customer only when the normalized number belongs to exactly one customer in the whole CRM, on any of that customer's three phone fields, and that customer is not archived or in Trash. These Iranian forms are the same number: `09121234567`, `+989121234567`, `989121234567`, and `9121234567` (Persian digits are accepted). Inbound events use the caller fields; other events use the callee fields. A number that matches nobody is stored as unmatched. A number that matches more than one customer, on any slot, is stored as ambiguous and is not attached. The CRM now rejects new duplicate numbers, so this ambiguity only remains possible for records saved before phone uniqueness was enforced.
 
 | Situation | Stored delivery | Call history | Customer status |
 | --- | --- | --- | --- |

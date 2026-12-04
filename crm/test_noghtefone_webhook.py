@@ -12,6 +12,7 @@ from django.utils import timezone
 from crm.integrations.noghtefone.signatures import signature_is_valid
 from crm.models import CallEvent, CallRecord, Customer
 from crm.phones import normalize_phone, phone_match_key
+from crm.test_support import store_phone_without_validation
 
 WEBHOOK_SECRET = "synthetic-webhook-secret"
 PREVIOUS_SECRET = "synthetic-previous-webhook-secret"
@@ -160,10 +161,12 @@ class NoghtefoneWebhookTests(TestCase):
         self.assertEqual(self.customer.status, Customer.Status.NO_CONTACT)
 
     def test_ambiguous_and_archived_numbers_are_not_attached(self):
-        Customer.objects.create(
-            name="Same number",
+        store_phone_without_validation(
+            Customer.objects.create(
+                name="Same number",
+                status_changed_at=self.when - timedelta(days=1),
+            ),
             phone="+989121234567",
-            status_changed_at=self.when - timedelta(days=1),
         )
         ambiguous = self.post(self.payload(event_id="evt-ambiguous", call_id="call-ambiguous"), delivery="delivery-ambiguous")
         self.assertEqual(ambiguous.status_code, 200)
@@ -222,10 +225,12 @@ class NoghtefoneWebhookTests(TestCase):
         self.assertEqual(CallRecord.objects.filter(customer=self.customer).count(), 0)
 
     def test_same_number_on_another_customers_slot_is_ambiguous(self):
-        Customer.objects.create(
-            name="Overlap on second number",
+        store_phone_without_validation(
+            Customer.objects.create(
+                name="Overlap on second number",
+                status_changed_at=self.when - timedelta(days=1),
+            ),
             phone_secondary="+989121234567",
-            status_changed_at=self.when - timedelta(days=1),
         )
         response = self.post(
             self.payload(event_id="evt-cross-slot", call_id="call-cross-slot"),
