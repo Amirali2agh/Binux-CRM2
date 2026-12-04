@@ -1,5 +1,7 @@
+import datetime
 import re
 
+import jdatetime
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
@@ -8,7 +10,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
-from .models import CallRecord, Customer
+from .digits import normalize_digits
+from .formatting import to_jalali_input_text, to_toman_input_text
+from .models import CallRecord, Customer, ReceiptPayment
 
 
 ROLE_CHOICES = (
@@ -256,3 +260,122 @@ class CustomerPhoneAssignmentForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["phone"].widget.attrs.update({"class": "form-control", "inputmode": "tel"})
         self.fields["assignee"].widget.attrs["class"] = "form-control"
+
+
+# A Toman amount is capped well below the 64-bit integer limit so an accidental
+# oversized entry is refused instead of failing at insert time.
+MAX_TOMAN_AMOUNT = 999_999_999_999_999
+AMOUNT_PATTERN = re.compile(
+    r"[0-9]{1,3}(?:[\s٬,،][0-9]{3})+|[0-9]+"
+)
+JALALI_DATE_PATTERN = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})")
+
+
+class TomanField(forms.CharField):
+    """A whole-Toman amount typed with Persian/Arabic digits and grouping separators."""
+
+    default_error_messages = {
+        "not_number": "مبلغ را با عدد و به تومان بنویسید؛ مثلاً ۲٬۰۰۰٬۰۰۰.",
+        "negative": "مبلغ نمی‌تواند منفی باشد.",
+        "too_large": "مبلغ واردشده بیش از حد بزرگ است.",
+    }
+
+    def prepare_value(self, value):
+        # Submitted text is already what the user typed; only stored integers
+        # need the grouped Persian rendering used for existing entries.
+        if isinstance(value, str) or value is None:
+            return value
+        return to_toman_input_text(value)
+
+    def clean(self, value):
+        value = super().clean(value)
+        if value in self.empty_values:
+            return None
+        text = normalize_digits(value).strip()
+        if text.startswith("-"):
+            raise forms.ValidationError(self.error_messages["negative"], code="negative")
+        if AMOUNT_PATTERN.fullmatch(text) is None:
+            raise forms.ValidationError(
+                self.error_messages["not_number"], code="not_number"
+            )
+        amount = int(re.sub(r"[\s٬,،]", "", text))
+        if amount > MAX_TOMAN_AMOUNT:
+            raise forms.ValidationError(
+                self.error_messages["too_large"], code="too_large"
+            )
+        return amount
+
+
+class JalaliDateInput(forms.TextInput):
+    """Text input that shows a stored date as Jalali text instead of an ISO value."""
+
+    def format_value(self, value):
+        if isinstance(value, datetime.date):
+            return to_jalali_input_text(value)
+        return super().format_value(value)
+
+
+class JalaliDateField(forms.DateField):
+    """Accept a Jalali date such as «۱۴۰۴/۰۹/۱۳» and return its Gregorian date."""
+
+    widget = JalaliDateInput
+    default_error_messages = {
+        "invalid": "تاریخ شمسی معتبر نیست؛ نمونه: ۱۴۰۴/۰۹/۱۳.",
+    }
+
+    def to_python(self, value):
+        if value in self.empty_values:
+            return None
+        match = JALALI_DATE_PATTERN.fullmatch(normalize_digits(value).strip())
+        if match is None:
+            raise forms.ValidationError(
+                self.error_messages["invalid"], code="invalid"
+            )
+        try:
+            jalali = jdatetime.date(*(int(part) for part in match.groups()))
+        except ValueError:
+            raise forms.ValidationError(
+                self.error_messages["invalid"], code="invalid"
+            ) from None
+        return jalali.togregorian()
+
+
+class ReceiptPaymentForm(forms.ModelForm):
+    amount = TomanField(
+        required=False,
+        label="مبلغ (تومان)",
+        help_text="مثال: ۲٬۰۰۰٬۰۰۰",
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "autocomplete": "off"}
+        ),
+    )
+    occurred_on = JalaliDateField(
+        required=False,
+        label="تاریخ",
+        help_text="اختیاری؛ نمونه: ۱۴۰۴/۰۹/۱۳",
+    )
+
+    class Meta:
+        model = ReceiptPayment
+        fields = (
+            "kind", "amount", "subject", "counterparty", "method",
+            "occurred_on", "reference", "notes",
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["kind"].required = False
+        self.fields["method"].choices = [("", "انتخاب نشده")] + [
+            choice for choice in self.fields["method"].choices if choice[0]
+        ]
+        self.fields["occurred_on"].widget.attrs.update(
+            {"inputmode": "numeric", "autocomplete": "off"}
+        )
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-control")
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get("kind"):
+            cleaned_data["kind"] = ReceiptPayment.Kind.RECEIPT
+        return cleaned_data

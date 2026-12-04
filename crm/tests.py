@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO, StringIO
 
 from django.contrib.auth import get_user_model
@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .forms import CustomerForm
 from .jalali_calendar import build_month
-from .models import CallEvent, CallRecord, CallSyncRun, Customer
+from .models import CallEvent, CallRecord, CallSyncRun, Customer, ReceiptPayment
 from .test_support import store_phone_without_validation
 
 
@@ -478,7 +478,7 @@ class DisplayOnlyPagesTests(TestCase):
                 self.assertContains(
                     response, f'<h1 id="page-title">{heading}</h1>', html=True
                 )
-                if name not in {"customer_list", "follow_ups", "calendar", "office_inventory"}:
+                if name not in {"customer_list", "follow_ups", "calendar", "office_inventory", "receipts_payments"}:
                     self.assertContains(response, 'data-demo="true"')
                 self.assertContains(response, f'href="{url}" aria-current="page"')
                 expected_current_pages = 3 if name == "customer_list" else 1
@@ -487,7 +487,7 @@ class DisplayOnlyPagesTests(TestCase):
                     expected_current_pages,
                 )
                 self.assertContains(response, group)
-                if name not in {"customer_list", "follow_ups", "calendar"}:
+                if name not in {"customer_list", "follow_ups", "calendar", "receipts_payments"}:
                     self.assertEqual(response.content.count(b"<form"), 1)
                     self.assertContains(response, 'class="logout-form"')
                 self.assertEqual(self.client.post(url).status_code, 405)
@@ -551,7 +551,6 @@ class DisplayOnlyPagesTests(TestCase):
     def test_section_examples_and_empty_states(self):
         for name, marker in (
             ("office_inventory", "صندلی اداری"),
-            ("receipts_payments", "دریافت نمونه"),
             ("profit_sharing", "سهم نمونه"),
             ("follow_ups", "موردی برای نمایش وجود ندارد"),
             ("contract_draft", "پیش‌نمایش قرارداد"),
@@ -574,6 +573,244 @@ class DisplayOnlyPagesTests(TestCase):
         self.assertContains(draft, 'class="logout-form"')
         self.assertEqual(archive.content.count(b"<form"), 1)
         self.assertContains(archive, 'class="logout-form"')
+
+
+class ReceiptPaymentLedgerTests(TestCase):
+    def setUp(self):
+        self.manager = create_manager_user("ledger-manager")
+        self.client.force_login(self.manager)
+
+    def ledger_data(self, **overrides):
+        data = {
+            "kind": ReceiptPayment.Kind.RECEIPT,
+            "amount": "",
+            "subject": "",
+            "counterparty": "",
+            "method": "",
+            "occurred_on": "",
+            "reference": "",
+            "notes": "",
+        }
+        data.update(overrides)
+        return data
+
+    def test_ledger_page_is_manager_only_and_starts_with_an_empty_state(self):
+        response = self.client.get(reverse("crm:receipts_payments"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response, '<h1 id="page-title">دریافتی و پرداختی</h1>', html=True
+        )
+        self.assertContains(response, "هنوز دریافت یا پرداختی ثبت نشده است")
+        self.assertNotContains(response, 'data-demo="true"')
+        self.assertContains(
+            response, f'href="{reverse("crm:receipts_payment_create")}"'
+        )
+
+        restricted_entry = ReceiptPayment.objects.create(amount=1000)
+        self.client.logout()
+        for url in (
+            reverse("crm:receipts_payments"),
+            reverse("crm:receipts_payment_create"),
+            reverse("crm:receipts_payment_update", args=[restricted_entry.pk]),
+        ):
+            with self.subTest(url=url):
+                anonymous = self.client.get(url)
+                self.assertEqual(anonymous.status_code, 302)
+                self.assertIn(reverse("login"), anonymous.url)
+
+        marketer = get_user_model().objects.create_user(
+            username="ledger-marketer", password="safe-test-password"
+        )
+        marketer.groups.add(Group.objects.get_or_create(name="CRM Marketer")[0])
+        self.client.force_login(marketer)
+        for url in (
+            reverse("crm:receipts_payments"),
+            reverse("crm:receipts_payment_create"),
+            reverse("crm:receipts_payment_update", args=[restricted_entry.pk]),
+        ):
+            with self.subTest(url=url, role="marketer"):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_blank_form_stores_a_receipt_entry_and_shows_a_status_message(self):
+        response = self.client.post(
+            reverse("crm:receipts_payment_create"), {}, follow=True
+        )
+        self.assertRedirects(response, reverse("crm:receipts_payments"))
+        entry = ReceiptPayment.objects.get()
+        self.assertEqual(entry.kind, ReceiptPayment.Kind.RECEIPT)
+        self.assertIsNone(entry.amount)
+        self.assertEqual(entry.subject, "")
+        self.assertEqual(entry.created_by, self.manager)
+        self.assertContains(response, 'role="status"')
+        self.assertContains(response, "دریافت/پرداخت ثبت شد.")
+        self.assertContains(response, "—")
+
+    def test_amount_accepts_persian_arabic_and_grouped_digits(self):
+        typed_amounts = {
+            "۲٬۰۰۰٬۰۰۰": 2_000_000,
+            "2,000,000": 2_000_000,
+            "۲ ۰۰۰ ۰۰۰": 2_000_000,
+            "2000000": 2_000_000,
+            "1,000": 1000,
+            "12,345,678": 12_345_678,
+            "٤٥٦٧": 4567,
+        }
+        for typed, _ in typed_amounts.items():
+            with self.subTest(typed=typed):
+                response = self.client.post(
+                    reverse("crm:receipts_payment_create"),
+                    self.ledger_data(amount=typed),
+                )
+                self.assertEqual(response.status_code, 302)
+        stored = list(
+            ReceiptPayment.objects.order_by("pk").values_list("amount", flat=True)
+        )
+        self.assertEqual(stored, list(typed_amounts.values()))
+
+    def test_invalid_amounts_are_rejected_without_saving(self):
+        for amount in ("-5", "1.5", "abc", "1,5", "1,23,456", "1,0000", "1000000000000000"):
+            with self.subTest(amount=amount):
+                response = self.client.post(
+                    reverse("crm:receipts_payment_create"),
+                    self.ledger_data(amount=amount),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "مبلغ")
+                self.assertContains(response, "field-invalid")
+                self.assertFalse(ReceiptPayment.objects.exists())
+
+    def test_method_select_uses_persian_labels_and_no_dash_placeholder(self):
+        response = self.client.get(reverse("crm:receipts_payment_create"))
+        self.assertContains(response, "انتخاب نشده")
+        self.assertNotContains(response, "---------")
+        for label in ("نقدی", "کارت به کارت", "واریز بانکی", "چک", "سایر"):
+            with self.subTest(label=label):
+                self.assertContains(response, label)
+
+    def test_jalali_date_is_stored_as_gregorian_and_displayed_jalali(self):
+        response = self.client.post(
+            reverse("crm:receipts_payment_create"),
+            self.ledger_data(occurred_on="۱۴۰۴/۰۹/۱۳"),
+        )
+        self.assertEqual(response.status_code, 302)
+        entry = ReceiptPayment.objects.get()
+        self.assertEqual(entry.occurred_on, date(2025, 12, 4))
+        self.assertContains(
+            self.client.get(reverse("crm:receipts_payments")), "۱۳ آذر ۱۴۰۴"
+        )
+        edit_page = self.client.get(
+            reverse("crm:receipts_payment_update", args=[entry.pk])
+        )
+        self.assertContains(edit_page, 'value="۱۴۰۴/۰۹/۱۳"')
+
+    def test_invalid_jalali_dates_are_rejected_without_saving(self):
+        for value in ("1404/13/01", "1404/09/31", "not-a-date"):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    reverse("crm:receipts_payment_create"),
+                    self.ledger_data(occurred_on=value),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "تاریخ شمسی معتبر نیست")
+                self.assertFalse(ReceiptPayment.objects.exists())
+
+    def test_totals_and_balance_use_persian_digits_and_only_known_amounts(self):
+        ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.RECEIPT, amount=2_000_000
+        )
+        ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.PAYMENT, amount=750_000
+        )
+        ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.RECEIPT, amount=None
+        )
+        ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.PAYMENT, amount=250_000
+        )
+        response = self.client.get(reverse("crm:receipts_payments"))
+        self.assertEqual(response.context["receipt_total"], 2_000_000)
+        self.assertEqual(response.context["payment_total"], 1_000_000)
+        self.assertEqual(response.context["balance"], 1_000_000)
+        self.assertContains(response, "۲٬۰۰۰٬۰۰۰ تومان")
+        self.assertContains(response, "۱٬۰۰۰٬۰۰۰ تومان")
+
+    def test_negative_balance_is_rendered_with_a_sign(self):
+        ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.PAYMENT, amount=3_000_000
+        )
+        response = self.client.get(reverse("crm:receipts_payments"))
+        self.assertEqual(response.context["balance"], -3_000_000)
+        self.assertContains(response, "−۳٬۰۰۰٬۰۰۰ تومان")
+
+    def test_edit_updates_only_that_entry_and_keeps_the_original_creator(self):
+        original = ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.RECEIPT,
+            amount=100_000,
+            subject="قبض برق",
+            created_by=self.manager,
+        )
+        original_created_at = original.created_at
+        untouched = ReceiptPayment.objects.create(
+            kind=ReceiptPayment.Kind.RECEIPT, amount=50_000, created_by=self.manager
+        )
+        response = self.client.post(
+            reverse("crm:receipts_payment_update", args=[original.pk]),
+            self.ledger_data(
+                kind=ReceiptPayment.Kind.PAYMENT,
+                amount="۲٬۵۰۰٬۰۰۰",
+                subject="اجاره",
+                counterparty="مالک",
+            ),
+        )
+        self.assertRedirects(response, reverse("crm:receipts_payments"))
+        original.refresh_from_db()
+        untouched.refresh_from_db()
+        self.assertEqual(original.kind, ReceiptPayment.Kind.PAYMENT)
+        self.assertEqual(original.amount, 2_500_000)
+        self.assertEqual(original.subject, "اجاره")
+        self.assertEqual(original.counterparty, "مالک")
+        self.assertEqual(original.created_by, self.manager)
+        self.assertEqual(original.created_at, original_created_at)
+        self.assertEqual(untouched.amount, 50_000)
+        self.assertContains(
+            self.client.get(reverse("crm:receipts_payments")), "اجاره"
+        )
+        edit_page = self.client.get(
+            reverse("crm:receipts_payment_update", args=[original.pk])
+        )
+        self.assertContains(edit_page, 'value="۲٬۵۰۰٬۰۰۰"')
+
+    def test_unknown_entry_is_a_404_and_the_list_rejects_post(self):
+        self.assertEqual(
+            self.client.get(
+                reverse("crm:receipts_payment_update", args=[999])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(reverse("crm:receipts_payments"), {}).status_code, 405
+        )
+
+    def test_repeated_submission_creates_a_second_entry(self):
+        data = self.ledger_data(amount="1000", subject="تکرار")
+        self.client.post(reverse("crm:receipts_payment_create"), data)
+        self.client.post(reverse("crm:receipts_payment_create"), data)
+        self.assertEqual(ReceiptPayment.objects.count(), 2)
+
+    def test_csrf_is_required_to_record_an_entry(self):
+        client = self.client_class(enforce_csrf_checks=True)
+        client.force_login(self.manager)
+        response = client.post(
+            reverse("crm:receipts_payment_create"),
+            self.ledger_data(amount="1000"),
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(ReceiptPayment.objects.exists())
+
+    def test_database_rejects_a_negative_amount(self):
+        entry = ReceiptPayment.objects.create(amount=5000)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ReceiptPayment.objects.filter(pk=entry.pk).update(amount=-1)
 
 
 class JalaliCalendarTests(TestCase):

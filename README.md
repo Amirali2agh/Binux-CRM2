@@ -1,6 +1,6 @@
 # Binux CRM
 
-A Persian RTL, learning-first Django CRM for internal customer and work management. The customer workflow stores records in SQLite and requires team login; every CRM page, including display-only roadmap destinations, is available only after team sign-in. See `AGENTS.md`, `PRODUCT.md`, and `docs/` for project rules, architecture, setup, and the agreed customer lifecycle.
+A Persian RTL, learning-first Django CRM for internal customer and work management. The customer workflow and the manager-only receipts-and-payments ledger store records in SQLite and require team login; every CRM page, including display-only roadmap destinations, is available only after team sign-in. See `AGENTS.md`, `PRODUCT.md`, and `docs/` for project rules, architecture, setup, and the agreed customer lifecycle.
 
 ## Run locally
 
@@ -38,13 +38,23 @@ For optional desktop/mobile keyboard and no-JavaScript browser checks, install `
 
 **Learning exercise:** Trace a blank form submission through `crm/urls.py`, `CustomerForm`, `Customer.save()`, and the rendered list. Compare the validation error for an unassigned `ارسالی` customer to the database constraint.
 
+## Receipts and payments request path (#71)
+
+1. The sidebar's «مالی» group links to `/finance/receipts-payments/`; `crm/urls.py` maps it to `crm.views.receipts_payments`, guarded by `login_required` and `manager_required`.
+2. The list view reads `ReceiptPayment` rows and aggregates receipt and payment totals; `crm/formatting.py` renders each amount with Persian digits, «تومان», and Jalali dates through the `toman`/`jalali_date` filters from `crm/templatetags/crm_format.py`.
+3. The «ثبت دریافت/پرداخت» form talks to `crm.views.receipts_payment_create`, which builds `ReceiptPaymentForm`. Its `TomanField` parses `۲٬۰۰۰٬۰۰۰` into `2000000` and `JalaliDateField` turns `۱۴۰۴/۰۹/۱۳` into the Gregorian date the model stores. All fields are optional, so an empty form is a valid entry.
+4. A valid submit sets `created_by` to the signed-in manager, saves, and redirects to the list with a status message (POST/redirect/GET); an invalid submit re-renders field errors.
+5. `receipts_payment_update` reuses the same form for correction; the ledger has no delete route, lifecycle state, or customer link.
+
+**Learning exercise:** Submit `abc` and then `۲٬۰۰۰٬۰۰۰` in the amount field and compare the `cleaned_data`. Then open an existing entry for editing to see `JalaliDateInput` turn the stored date back into `۱۴۰۴/۰۹/۱۳`.
+
 ## Remaining roadmap learning steps (#3, #5–#6)
 
-- **Finance / view context:** Follow `receipts_payments` from a tuple in `crm/catalog.py` to `display_rows` in `crm/views.py` and finally a rendered table cell. Change only the fictional sample row; no model is needed.
+- **Finance / view context:** The receipts-and-payments ledger is a live model, form, and view (see the path above); follow `crm/catalog.py` → `crm:receipts_payments` → the aggregate in `crm/views.py` → the rendered totals. The other finance pages remain fictional view-context demos.
 - **Contracts / template includes:** Both contract pages reuse `crm/partials/contract_preview.html` with different `contract_state` values. Edit the partial once and check both routes.
 - **Servers and agents / test client:** Run `.venv/bin/python manage.py test crm`. Tests cover the display pages plus authenticated customer behavior, validation, and lifecycle boundaries.
 
-The remaining menu groups are roadmap placeholders. Do not treat demo samples as real operational state. Issue #25 connects customer call history to Noghtefone webhooks, with a manual read-only backfill. See `docs/noghtefone-integration.md`. No other external integrations are authorized without a provider- and behavior-specific issue.
+The remaining finance pages and the other menu groups are roadmap placeholders. Do not treat demo samples as real operational state. Issue #25 connects customer call history to Noghtefone webhooks, with a manual read-only backfill. See `docs/noghtefone-integration.md`. No other external integrations are authorized without a provider- and behavior-specific issue.
 
 ## Project guidance
 
