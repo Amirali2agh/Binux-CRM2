@@ -11,7 +11,7 @@ A request follows this path:
 3. `crm/views.py` resolves pages or filters customer records; `crm/forms.py` validates customer input.
 4. `crm/models.py` stores customer fields, assignment, lifecycle timestamps, and database constraints; `crm/catalog.py` holds the remaining static demo content and shared menu.
 5. `templates/crm/base.html` renders the shared shell; customer templates render forms and filtered lists; `static/crm/app.css` and `static/crm/app.js` provide styling and navigation behavior.
-6. `crm/tests.py` exercises display routes, authentication, form validation, persistence, and lifecycle behavior.
+6. `crm/tests.py` exercises display routes, authentication, form validation, persistence, and lifecycle behavior; `crm/test_noghtefone_webhook.py` covers call ingestion; `crm/test_support.py` holds helpers shared by those test modules.
 
 This map distinguishes live customer records from the remaining fictional `catalog.py` demo rows; demo rows are never customer business data.
 
@@ -30,6 +30,7 @@ The agreed customer attributes and lifecycle are recorded in `domain-glossary.md
 - Keep customer identity and lifecycle state in Django's domain/model layer, not in template-only logic.
 - Use named routes and ordinary Django forms/views unless the issue establishes a justified API requirement.
 - Enforce required assignment when status is `ارسالی` on the server and in a database constraint, not only by coloring a browser field red.
+- Enforce phone-number uniqueness in the model layer. Deciding whether two values are the same number requires Iranian-format normalization across all three optional phone columns, which a plain SQLite unique constraint cannot express. Writes that bypass the model layer (concurrent creates that both validate before either commits, a future `bulk_create`, or a raw `QuerySet.update`) can still store a duplicate; closing that gap would need a normalized phone-key model and is deferred until an issue requires it.
 - Keep active, completed, archived, and trash views distinct. A customer must not appear in the active list after it leaves that lifecycle state.
 - Make delayed transitions and retention rules idempotent, timestamp-based, testable, and recoverable where specified.
 - Do not introduce extra models, roles, statuses, integrations, or automatic side effects without an issue or an explicit product decision.

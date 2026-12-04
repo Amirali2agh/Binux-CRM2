@@ -18,25 +18,11 @@ All fields are optional. A missing status defaults to `بدون تماس`. Exist
 
 ## Phone number uniqueness
 
-A number can be saved only once. A customer form or model save is rejected when
-any of the three phone fields matches a number already stored on another
-customer, or on another phone field of the same customer. The check covers every
-record regardless of lifecycle state: active, completed, archived, and trash. The
-rejection is a field error on the offending phone field, and the message names
-the customer that already holds the number and where that record lives.
+A number can be saved only once. A customer form or model save is rejected when any of the three phone fields matches a number already stored on another customer, or on another phone field of the same customer. The check covers every record regardless of lifecycle state: active, completed, archived, and trash. The rejection is a field error on the offending phone field, and the message names the customer that already holds the number and where that record lives.
 
-Iranian spellings of one subscriber count as the same number: `09121234567`,
-`+989121234567`, `989121234567`, `9121234567`, and Persian-digit forms. The
-existing `phone_match_key` normalization in `crm/phones.py` performs the
-comparison. Numbers are still stored exactly as typed; format itself is not
-rewritten. Values that are not recognizable Iranian numbers compare after
-removing surrounding whitespace and spacing, so a number saved before this rule
-still matches itself.
+Iranian spellings of one subscriber count as the same number, exactly as call matching already treats them: `09121234567`, `+989121234567`, `989121234567`, `9121234567`, and Persian-digit forms. Numbers are still stored exactly as typed; the format itself is not rewritten. Values that are not recognizable Iranian numbers compare after removing whitespace, so a number saved before this rule still matches itself.
 
-Phone numbers remain optional, and a customer may store up to three different
-numbers. Records saved before this rule may still share a number; it is refused
-only when a phone field is written, so unrelated edits and lifecycle transitions
-keep working. Resolving those records is an open product decision.
+Phone numbers remain optional, and a customer may store up to three different numbers. Records saved before this rule may still share a number; it is refused only when a phone field is written, so unrelated edits and lifecycle transitions keep working. Resolving those records is an open product decision.
 
 ## Customer category
 

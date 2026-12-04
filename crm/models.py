@@ -154,9 +154,12 @@ class Customer(models.Model):
         so ``0912…``, ``+98912…`` and their Persian-digit forms cannot all be
         entered as if they were different customers.
         """
+        key_by_field = {
+            field_name: phone_match_key(getattr(self, field_name))
+            for field_name in self.PHONE_FIELDS
+        }
         first_field_by_key = {}
-        for field_name in self.PHONE_FIELDS:
-            key = phone_match_key(getattr(self, field_name))
+        for field_name, key in key_by_field.items():
             if not key:
                 continue
             if key in first_field_by_key:
@@ -174,7 +177,7 @@ class Customer(models.Model):
 
         other_customers = (
             type(self).objects.exclude(pk=self.pk)
-            .exclude(phone="", phone_secondary="", phone_tertiary="")
+            .exclude(**{field_name: "" for field_name in self.PHONE_FIELDS})
             .only(
                 "pk", "name", "customer_number", *self.PHONE_FIELDS,
                 "archived_at", "trashed_at", "status",
@@ -185,31 +188,33 @@ class Customer(models.Model):
                 phone_match_key(getattr(other, field_name))
                 for field_name in self.PHONE_FIELDS
             }
-            for field_name in self.PHONE_FIELDS:
-                key = phone_match_key(getattr(self, field_name))
+            for field_name, key in key_by_field.items():
                 if key and key in other_keys:
                     raise ValidationError(
-                        {field_name: self._duplicate_phone_message(other)}
+                        {
+                            field_name: (
+                                "این شماره قبلاً برای "
+                                f"{other.phone_conflict_label()} ثبت شده است. "
+                                "هر شماره فقط یک بار ثبت می‌شود."
+                            )
+                        }
                     )
 
     def _phone_label(self, field_name):
         return str(self._meta.get_field(field_name).verbose_name)
 
-    @staticmethod
-    def _duplicate_phone_message(other):
-        name = (other.name or "").strip() or f"مشتری #{other.pk}"
-        if other.trashed_at:
+    def phone_conflict_label(self):
+        """Describe this record when its number blocks another customer's save."""
+        name = (self.name or "").strip() or f"مشتری #{self.pk}"
+        if self.trashed_at:
             location = " در زباله‌دان"
-        elif other.archived_at:
+        elif self.archived_at:
             location = " در بایگانی"
-        elif other.status == other.Status.COMPLETED:
-            location = " (انجام‌شده)"
+        elif self.status == self.Status.COMPLETED:
+            location = f" با وضعیت {self.get_status_display()}"
         else:
             location = ""
-        return (
-            f"این شماره قبلاً برای مشتری «{name}» ({other.customer_number})"
-            f"{location} ثبت شده است. هر شماره فقط یک بار ثبت می‌شود."
-        )
+        return f"مشتری «{name}» ({self.customer_number}){location}"
 
     def save(self, *args, **kwargs):
         if self._state.adding and not self.customer_number:
@@ -301,19 +306,16 @@ class Customer(models.Model):
 
     @property
     def phone_numbers(self):
+        slots = ("شماره اول", "شماره دوم", "شماره سوم")
         return tuple(
-            (label, number)
-            for label, number in (
-                ("شماره اول", self.phone),
-                ("شماره دوم", self.phone_secondary),
-                ("شماره سوم", self.phone_tertiary),
-            )
-            if number
+            (label, getattr(self, field_name))
+            for label, field_name in zip(slots, self.PHONE_FIELDS)
+            if getattr(self, field_name)
         )
 
     @property
     def next_phone_field(self):
-        for field_name in ("phone", "phone_secondary", "phone_tertiary"):
+        for field_name in self.PHONE_FIELDS:
             if not getattr(self, field_name):
                 return f"id_{field_name}"
         return ""

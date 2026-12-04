@@ -904,7 +904,10 @@ class CustomerWorkflowTests(TestCase):
 
     def test_one_iranian_number_counts_as_the_same_number_in_every_format(self):
         Customer.objects.create(name="Format owner", phone="09121234567")
-        for attempt in ("+989121234567", "989121234567", "9121234567", "۰۹۱۲۱۲۳۴۵۶۷"):
+        for attempt in (
+            "+989121234567", "989121234567", "9121234567",
+            "۰۹۱۲۱۲۳۴۵۶۷", "+98 912 123 4567",
+        ):
             with self.subTest(attempt=attempt):
                 response = self.client.post(
                     reverse("crm:customer_create"),
@@ -942,7 +945,7 @@ class CustomerWorkflowTests(TestCase):
         blocked = (
             ("09121110001", "در بایگانی"),
             ("09121110002", "در زباله‌دان"),
-            ("09121110003", "انجام‌شده"),
+            ("09121110003", "انجام شده"),
         )
         for phone, location in blocked:
             with self.subTest(phone=phone):
@@ -980,11 +983,40 @@ class CustomerWorkflowTests(TestCase):
         self.assertEqual(customer.name, "Kept number")
         self.assertEqual(customer.phone, "09121234567")
 
+    def test_a_number_can_move_to_another_slot_of_the_same_customer(self):
+        customer = Customer.objects.create(name="Move slot", phone="09121234567")
+        response = self.client.post(
+            reverse("crm:customer_update", args=[customer.pk]),
+            self.customer_data(
+                name="Move slot", phone="", phone_secondary="09121234567"
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        customer.refresh_from_db()
+        self.assertEqual(customer.phone, "")
+        self.assertEqual(customer.phone_secondary, "09121234567")
+
     def test_direct_model_writes_also_reject_a_duplicate_number(self):
         Customer.objects.create(name="Model owner", phone="09121234567")
         with self.assertRaises(ValidationError):
             Customer.objects.create(name="Model duplicate", phone="9121234567")
         self.assertFalse(Customer.objects.filter(name="Model duplicate").exists())
+
+    def test_phone_only_model_save_rejects_a_duplicate_number(self):
+        Customer.objects.create(name="Phone holder", phone="09121234567")
+        mover = Customer.objects.create(name="Phone mover", phone="09121239999")
+        mover.phone = "09121234567"
+        with self.assertRaises(ValidationError):
+            mover.save(update_fields=("phone", "updated_at"))
+        mover.refresh_from_db()
+        self.assertEqual(mover.phone, "09121239999")
+
+    def test_non_iranian_values_compare_ignoring_surrounding_whitespace(self):
+        Customer.objects.create(name="Text holder", phone="synthetic-shared-value")
+        with self.assertRaises(ValidationError):
+            Customer.objects.create(
+                name="Text duplicate", phone="  synthetic-shared-value "
+            )
 
     def test_legacy_duplicate_numbers_do_not_block_unrelated_saves(self):
         Customer.objects.create(name="Legacy owner", phone="09121234567")
@@ -996,6 +1028,16 @@ class CustomerWorkflowTests(TestCase):
         legacy.save(update_fields=("status", "updated_at"))
         legacy.refresh_from_db()
         self.assertEqual(legacy.status, Customer.Status.FOLLOW_UP)
+
+    def test_legacy_duplicate_number_can_be_corrected(self):
+        Customer.objects.create(name="Legacy keeper", phone="09121234567")
+        legacy = store_phone_without_validation(
+            Customer.objects.create(name="Legacy fixer"), phone="09121234567"
+        )
+        legacy.phone = "09121239999"
+        legacy.save(update_fields=("phone", "updated_at"))
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.phone, "09121239999")
 
     def test_status_and_source_choices_match_the_persian_product_labels(self):
         form = CustomerForm()
