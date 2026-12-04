@@ -23,6 +23,7 @@ Build an internal, learning-first CRM for managing customers and work. The prima
 - Do not introduce credentials, real customer data, or secrets into the repository. Do not run destructive commands against any real data.
 - For lifecycle automation (archive, trash, retention, permanent deletion), use explicit timestamps and test boundary cases, duplicate execution, restoration, and failure/retry behavior. Permanent deletion must match the documented retention rule and must never be broadened by inference.
 - Treat future integrations as adapters behind narrow interfaces. No provider, API, or external side effect is authorized merely because the product may integrate later.
+- Do every GitHub operation in this workspace with the `Amirali2agh` account: issues, pull requests, comments, reviews, and pushes. Check the identity with `gh api user --jq '.login'` before the first operation; when another account is active, run that `gh` command with `GH_TOKEN="$(gh auth token --user Amirali2agh)"` and push with the same token over HTTPS. Never create or update repository artifacts under another account.
 
 ## Learning and communication
 - Keep code and committed documentation in English; keep conversation with the owner in Persian.
