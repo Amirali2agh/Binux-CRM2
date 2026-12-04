@@ -70,7 +70,7 @@ Customers explicitly set to `انجام شده` appear in a separate completed-c
 
 ## Archive
 
-The archive is separate from trash. It contains manually archived customers and rejected customers automatically moved there two elapsed hours after their status-change timestamp. Both kinds appear in the same archive list; no separate archive category is required. A customer in the archive can be restored to Follow-up before expiry, with the origin recorded. Archived records are retained for 30 elapsed days, then permanently deleted.
+The archive is separate from trash. It contains manually archived customers and rejected customers automatically moved there two elapsed hours after their status-change timestamp. Both kinds appear in the same archive list; no separate archive category is required. A customer in the archive can be restored to Follow-up before expiry, with the origin recorded. Archived records are retained for two elapsed months (60 days), then permanently deleted.
 
 ## Trash
 
