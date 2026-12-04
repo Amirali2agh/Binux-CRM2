@@ -14,12 +14,13 @@ browser tools; the CRM only judges and stores the list it is given.
    and returns a `proposal_id` plus a `content_hash`. **Nothing is saved.**
 4. The agent shows the rows in Telegram. The owner replies with approval.
 5. The agent calls `commit_customer_import(proposal_id, content_hash)`.
-6. The server re-checks duplicates inside a transaction, creates the ready rows,
-   and returns per-row results.
+6. The server re-checks each row against a fresh duplicate index, creates the
+   ready rows in their own savepoints, and returns per-row results.
 
 The domain rules live in `crm/services/customer_import.py`; the MCP layers
 (`mcp_server/tools.py` and `mcp_server/proposals.py`) only carry arguments,
-proposal state, and the approval hash.
+proposal state, and the approval hash. `Customer.clean()` still enforces phone
+uniqueness when an approved row is saved, so the model remains the final guard.
 
 ## Tools
 
@@ -46,20 +47,30 @@ Hermes prefixes discovered tools with the server name, so the model sees
 
 ## Duplicate rules
 
-A row is rejected when a normalized phone key matches any of the three phone
-fields of a customer outside Trash, or when an earlier row in the same batch
-already used that key. Trashed customers keep their numbers reserved so a
-restore cannot produce two customers with one number. Rejections are reported,
-never skipped silently or merged into the existing customer.
+The rule is the CRM's phone-uniqueness rule, recorded in `docs/domain-glossary.md`:
+a number is registered once, and the check covers every lifecycle state —
+active, completed, archived, and Trash. So a row is rejected when a normalized
+phone key matches any of the three phone fields of any customer, or when an
+earlier row in the same batch already used that key. Rejections are reported
+with the `customer_number` that holds the number, never skipped silently or
+merged into the existing customer.
+
+`search_customers` helps the agent spot a clash before proposing. It matches
+names literally and matches Iranian numbers in every documented form; a number
+written in a form `crm/phones.py` cannot normalize is only found literally.
 
 ## Approval and audit
 
 Approval is a Telegram message relayed by the agent, so the server cannot prove
-a human pressed approve. Three controls bound the risk: a commit requires the
+a human pressed approve. Four controls bound the risk: a commit requires the
 exact `content_hash` of the rows the owner was shown, each proposal can be
-committed once, and proposals expire after 30 minutes. Every call logs counts
-and the proposal id only — never phone numbers or notes. A bad batch can be
-moved to Trash in the CRM and restored or purged by the existing lifecycle.
+committed once, an uncommitted proposal expires after 30 minutes, and a
+committed result is kept for 24 hours so a retry returns the same numbers.
+Proposals are held in the server process only, so restarting it drops them and a
+late retry answers `proposal_not_found` instead of repeating the batch. Every
+call logs counts and the proposal id only — never phone numbers or notes. A bad
+batch can be moved to Trash in the CRM and restored or purged by the existing
+lifecycle.
 
 ## Hermes configuration
 

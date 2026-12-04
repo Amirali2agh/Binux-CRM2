@@ -61,14 +61,17 @@ class ImportPlanTests(TestCase):
         self.assertEqual(plan.rows[0].status, INVALID)
         self.assertIn("خالی", plan.rows[0].reason)
 
-    def test_trashed_customer_does_not_block_a_number(self):
-        Customer.objects.create(
+    def test_trashed_customer_still_blocks_a_number(self):
+        trashed = Customer.objects.create(
             name="حذف‌شده", phone="09121234567", trashed_at=timezone.now()
         )
 
         plan = build_plan([row(phone="09121234567")])
 
-        self.assertEqual(plan.rows[0].status, READY)
+        self.assertEqual(plan.rows[0].status, DUPLICATE)
+        self.assertEqual(
+            plan.rows[0].existing_customer_number, trashed.customer_number
+        )
 
     def test_archived_customer_still_blocks_a_number(self):
         archived = Customer.objects.create(
@@ -193,10 +196,21 @@ class ImportCommitTests(TestCase):
         numbers = {entry["customer_number"] for entry in result["created"]}
         self.assertEqual(len(numbers), 2)
 
-    def test_existing_phone_index_keeps_one_owner_per_number(self):
-        first = Customer.objects.create(name="اول", phone="09121234567")
-        Customer.objects.create(name="دوم", phone="+989121234567")
+    def test_existing_phone_index_covers_every_lifecycle_state(self):
+        active = Customer.objects.create(name="فعال", phone="09121111111")
+        archived = Customer.objects.create(name="بایگانی", phone="09122222222")
+        archived.move_to_archive()
+        trashed = Customer.objects.create(name="زباله‌دان", phone="09123333333")
+        trashed.move_to_trash()
 
         index = existing_phone_index()
 
-        self.assertEqual(index["989121234567"], first.customer_number)
+        self.assertEqual(index["989121111111"], active.customer_number)
+        self.assertEqual(index["989122222222"], archived.customer_number)
+        self.assertEqual(index["989123333333"], trashed.customer_number)
+
+    def test_field_limits_are_reported_as_invalid(self):
+        plan = build_plan([row(name="ن" * 300, phone="09121234567")])
+
+        self.assertEqual(plan.rows[0].status, INVALID)
+        self.assertIn("255", plan.rows[0].reason)
