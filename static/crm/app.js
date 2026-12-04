@@ -31,6 +31,70 @@
     setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true),
   );
 
+  const copyFeedback = document.querySelector("[data-copy-feedback]");
+  let copyFeedbackTimer;
+
+  function copyWithSelection(value) {
+    const helper = document.createElement("textarea");
+    helper.value = value;
+    helper.setAttribute("readonly", "");
+    helper.setAttribute("aria-hidden", "true");
+    helper.tabIndex = -1;
+    helper.className = "copy-phone-helper";
+    document.body.append(helper);
+    helper.select();
+    helper.setSelectionRange(0, value.length);
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (_) {
+      copied = false;
+    }
+    helper.remove();
+    return copied;
+  }
+
+  async function copyNumber(value) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        // Permission or platform denial: fall through to the selection fallback.
+      }
+    }
+    return copyWithSelection(value);
+  }
+
+  function showCopyFeedback(message) {
+    if (!copyFeedback) return;
+    clearTimeout(copyFeedbackTimer);
+    copyFeedback.removeAttribute("hidden");
+    copyFeedback.textContent = "";
+    requestAnimationFrame(() => {
+      copyFeedback.textContent = message;
+    });
+    copyFeedbackTimer = setTimeout(() => {
+      copyFeedback.textContent = "";
+      copyFeedback.hidden = true;
+    }, 2400);
+  }
+
+  document.querySelectorAll("[data-copy-phone]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const number = button.dataset.copyPhone;
+      if (!number) return;
+      const copied = await copyNumber(number);
+      button.classList.toggle("is-copied", copied);
+      if (!copied) {
+        showCopyFeedback("کپی نشد؛ شماره را دستی انتخاب کنید");
+        return;
+      }
+      setTimeout(() => button.classList.remove("is-copied"), 1600);
+      showCopyFeedback(`شمارهٔ ${number} کپی شد`);
+    });
+  });
+
   function setMobileOpen(value) {
     const restoreFocus = sidebar.contains(document.activeElement);
     sidebar.classList.toggle("is-mobile-open", value);
