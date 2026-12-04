@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
+from .digits import normalize_digits
 from .formatting import to_jalali_input_text, to_toman_input_text
 from .models import CallRecord, Customer, ReceiptPayment
 
@@ -261,16 +262,13 @@ class CustomerPhoneAssignmentForm(forms.Form):
         self.fields["assignee"].widget.attrs["class"] = "form-control"
 
 
-PERSIAN_AND_ARABIC_DIGITS = str.maketrans(
-    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
-)
+# A Toman amount is capped well below the 64-bit integer limit so an accidental
+# oversized entry is refused instead of failing at insert time.
 MAX_TOMAN_AMOUNT = 999_999_999_999_999
+AMOUNT_PATTERN = re.compile(
+    r"[0-9]{1,3}(?:[\s٬,،][0-9]{3})+|[0-9]+"
+)
 JALALI_DATE_PATTERN = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})")
-
-
-def normalize_digits(value):
-    """Turn Persian and Arabic-Indic digits into the ASCII digits behind them."""
-    return str(value).translate(PERSIAN_AND_ARABIC_DIGITS)
 
 
 class TomanField(forms.CharField):
@@ -296,18 +294,11 @@ class TomanField(forms.CharField):
         text = normalize_digits(value).strip()
         if text.startswith("-"):
             raise forms.ValidationError(self.error_messages["negative"], code="negative")
-        if not re.fullmatch(r"\+?[\d\s٬,،_]+", text):
+        if AMOUNT_PATTERN.fullmatch(text) is None:
             raise forms.ValidationError(
                 self.error_messages["not_number"], code="not_number"
             )
-        digits = "".join(text.removeprefix("+").split())
-        for separator in ("٬", ",", "،", "_", "\u200c"):
-            digits = digits.replace(separator, "")
-        if not digits.isdigit():
-            raise forms.ValidationError(
-                self.error_messages["not_number"], code="not_number"
-            )
-        amount = int(digits)
+        amount = int(re.sub(r"[\s٬,،]", "", text))
         if amount > MAX_TOMAN_AMOUNT:
             raise forms.ValidationError(
                 self.error_messages["too_large"], code="too_large"
@@ -374,6 +365,9 @@ class ReceiptPaymentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["kind"].required = False
+        self.fields["method"].choices = [("", "انتخاب نشده")] + [
+            choice for choice in self.fields["method"].choices if choice[0]
+        ]
         self.fields["occurred_on"].widget.attrs.update(
             {"inputmode": "numeric", "autocomplete": "off"}
         )

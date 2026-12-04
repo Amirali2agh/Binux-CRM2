@@ -606,17 +606,18 @@ class ReceiptPaymentLedgerTests(TestCase):
             response, f'href="{reverse("crm:receipts_payment_create")}"'
         )
 
+        restricted_entry = ReceiptPayment.objects.create(amount=1000)
         self.client.logout()
         for url in (
             reverse("crm:receipts_payments"),
             reverse("crm:receipts_payment_create"),
+            reverse("crm:receipts_payment_update", args=[restricted_entry.pk]),
         ):
             with self.subTest(url=url):
                 anonymous = self.client.get(url)
                 self.assertEqual(anonymous.status_code, 302)
                 self.assertIn(reverse("login"), anonymous.url)
 
-        restricted_entry = ReceiptPayment.objects.create(amount=1000)
         marketer = get_user_model().objects.create_user(
             username="ledger-marketer", password="safe-test-password"
         )
@@ -650,6 +651,8 @@ class ReceiptPaymentLedgerTests(TestCase):
             "2,000,000": 2_000_000,
             "۲ ۰۰۰ ۰۰۰": 2_000_000,
             "2000000": 2_000_000,
+            "1,000": 1000,
+            "12,345,678": 12_345_678,
             "٤٥٦٧": 4567,
         }
         for typed, _ in typed_amounts.items():
@@ -665,7 +668,7 @@ class ReceiptPaymentLedgerTests(TestCase):
         self.assertEqual(stored, list(typed_amounts.values()))
 
     def test_invalid_amounts_are_rejected_without_saving(self):
-        for amount in ("-5", "1.5", "abc"):
+        for amount in ("-5", "1.5", "abc", "1,5", "1,23,456", "1,0000", "1000000000000000"):
             with self.subTest(amount=amount):
                 response = self.client.post(
                     reverse("crm:receipts_payment_create"),
@@ -675,6 +678,14 @@ class ReceiptPaymentLedgerTests(TestCase):
                 self.assertContains(response, "مبلغ")
                 self.assertContains(response, "field-invalid")
                 self.assertFalse(ReceiptPayment.objects.exists())
+
+    def test_method_select_uses_persian_labels_and_no_dash_placeholder(self):
+        response = self.client.get(reverse("crm:receipts_payment_create"))
+        self.assertContains(response, "انتخاب نشده")
+        self.assertNotContains(response, "---------")
+        for label in ("نقدی", "کارت به کارت", "واریز بانکی", "چک", "سایر"):
+            with self.subTest(label=label):
+                self.assertContains(response, label)
 
     def test_jalali_date_is_stored_as_gregorian_and_displayed_jalali(self):
         response = self.client.post(
@@ -738,6 +749,7 @@ class ReceiptPaymentLedgerTests(TestCase):
             subject="قبض برق",
             created_by=self.manager,
         )
+        original_created_at = original.created_at
         untouched = ReceiptPayment.objects.create(
             kind=ReceiptPayment.Kind.RECEIPT, amount=50_000, created_by=self.manager
         )
@@ -758,6 +770,7 @@ class ReceiptPaymentLedgerTests(TestCase):
         self.assertEqual(original.subject, "اجاره")
         self.assertEqual(original.counterparty, "مالک")
         self.assertEqual(original.created_by, self.manager)
+        self.assertEqual(original.created_at, original_created_at)
         self.assertEqual(untouched.amount, 50_000)
         self.assertContains(
             self.client.get(reverse("crm:receipts_payments")), "اجاره"

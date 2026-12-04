@@ -4,7 +4,7 @@ from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import Group
 
 from .admin_site import crm_admin_site
-from .models import CallEvent, Customer, ReceiptPayment
+from .models import CallEvent, Customer
 
 
 @admin.register(Customer, site=crm_admin_site)
@@ -47,20 +47,3 @@ class CallEventAdmin(admin.ModelAdmin):
 
 crm_admin_site.register(get_user_model(), UserAdmin)
 crm_admin_site.register(Group)
-
-
-@admin.register(ReceiptPayment, site=crm_admin_site)
-class ReceiptPaymentAdmin(admin.ModelAdmin):
-    list_display = (
-        "kind",
-        "amount",
-        "subject",
-        "counterparty",
-        "occurred_on",
-        "method",
-        "created_by",
-        "created_at",
-    )
-    list_filter = ("kind", "method")
-    search_fields = ("subject", "counterparty", "reference")
-    autocomplete_fields = ("created_by",)

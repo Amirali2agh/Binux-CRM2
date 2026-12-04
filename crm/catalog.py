@@ -58,10 +58,7 @@ SECTIONS = (
                 "name": "receipts_payments",
                 "slug": "receipts-payments",
                 "title": "دریافتی و پرداختی",
-                "kind": "ledger",
                 "description": "دریافت‌ها و پرداخت‌های ثبت‌شده به تومان؛ همهٔ فیلدها اختیاری‌اند.",
-                "columns": (),
-                "rows": (),
             },
             {
                 "name": "office_expenses",

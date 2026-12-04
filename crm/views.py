@@ -397,15 +397,26 @@ def display_page(request, page_key):
     )
 
 
+LEDGER_FORM_LEAD = "همهٔ فیلدها اختیاری‌اند؛ مبلغ به تومان وارد می‌شود."
+
+
 def _ledger_context(title, description, **extra):
     section, _ = PAGES["receipts_payments"]
     return {
         "sections": SECTIONS,
         "section": section,
-        "page": {"title": title, "description": description, "kind": "ledger"},
+        "page": {"title": title, "description": description},
         "current_page": "receipts_payments",
         **extra,
     }
+
+
+def _render_ledger_form(request, form, title):
+    return render(
+        request,
+        "crm/receipts_payment_form.html",
+        _ledger_context(title, LEDGER_FORM_LEAD, form=form),
+    )
 
 
 @login_required
@@ -447,15 +458,7 @@ def receipts_payment_create(request):
         entry.save()
         messages.success(request, "دریافت/پرداخت ثبت شد.")
         return redirect("crm:receipts_payments")
-    return render(
-        request,
-        "crm/receipts_payment_form.html",
-        _ledger_context(
-            "ثبت دریافت/پرداخت",
-            "همهٔ فیلدها اختیاری‌اند؛ مبلغ به تومان وارد می‌شود.",
-            form=form,
-        ),
-    )
+    return _render_ledger_form(request, form, "ثبت دریافت/پرداخت")
 
 
 @login_required
@@ -470,15 +473,7 @@ def receipts_payment_update(request, pk):
         form.save()
         messages.success(request, "تغییرات دریافت/پرداخت ذخیره شد.")
         return redirect("crm:receipts_payments")
-    return render(
-        request,
-        "crm/receipts_payment_form.html",
-        _ledger_context(
-            "ویرایش دریافت/پرداخت",
-            "همهٔ فیلدها اختیاری‌اند؛ مبلغ به تومان وارد می‌شود.",
-            form=form,
-        ),
-    )
+    return _render_ledger_form(request, form, "ویرایش دریافت/پرداخت")
 
 
 @login_required

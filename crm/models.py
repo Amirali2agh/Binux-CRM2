@@ -6,6 +6,7 @@ from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 
+from .formatting import to_toman_text
 from .phones import phone_match_key
 
 # The documented archive retention is two elapsed months, counted as 60 days so
@@ -532,4 +533,4 @@ class ReceiptPayment(models.Model):
     def __str__(self):
         if self.amount is None:
             return self.get_kind_display()
-        return f"{self.get_kind_display()} · {self.amount:,} تومان"
+        return f"{self.get_kind_display()} · {to_toman_text(self.amount)}"

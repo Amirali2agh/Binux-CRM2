@@ -16,7 +16,7 @@
   <div class="surface-heading"><h2>آخرین دریافت‌ها و پرداخت‌ها</h2><span>{{ entries|length }} مورد</span></div>
   <div class="table-wrap">
     <table class="customer-table ledger-table">
-      <thead><tr><th scope="col">نوع</th><th scope="col">مبلغ</th><th scope="col">بابت</th><th scope="col">طرف حساب</th><th scope="col">تاریخ</th><th scope="col">روش پرداخت</th><th scope="col">ثبت‌کننده</th><th scope="col">عملیات</th></tr></thead>
+      <thead><tr><th scope="col">نوع</th><th scope="col">مبلغ</th><th scope="col">بابت</th><th scope="col">طرف حساب</th><th scope="col">تاریخ</th><th scope="col">روش پرداخت</th><th scope="col">ثبت‌کننده</th><th scope="col">ویرایش</th></tr></thead>
       <tbody>{% for entry in entries %}<tr>
         <td><span class="mobile-cell-label" aria-hidden="true">نوع</span><span class="ledger-kind ledger-kind--{{ entry.kind }}">{{ entry.get_kind_display }}</span></td>
         <td class="ledger-amount"><span class="mobile-cell-label" aria-hidden="true">مبلغ</span><span>{{ entry.amount|toman }}</span></td>
@@ -25,7 +25,7 @@
         <td><span class="mobile-cell-label" aria-hidden="true">تاریخ</span><span>{{ entry.occurred_on|jalali_date }}</span></td>
         <td><span class="mobile-cell-label" aria-hidden="true">روش پرداخت</span><span>{{ entry.get_method_display|default:'—' }}</span></td>
         <td><span class="mobile-cell-label" aria-hidden="true">ثبت‌کننده</span><span>{{ entry.created_by.get_username|default:'—' }}</span></td>
-        <td><span class="mobile-cell-label" aria-hidden="true">عملیات</span><span><a href="{% url 'crm:receipts_payment_update' entry.pk %}">ویرایش</a></span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">ویرایش</span><span><a href="{% url 'crm:receipts_payment_update' entry.pk %}">ویرایش</a></span></td>
       </tr>{% endfor %}</tbody>
     </table>
   </div>

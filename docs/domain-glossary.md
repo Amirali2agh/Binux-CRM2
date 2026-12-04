@@ -81,7 +81,7 @@ Deleting a customer moves it to trash rather than deleting it immediately. It re
 The «دریافتی و پرداختی» finance destination stores one record per money movement (issue #71). Agreed attributes:
 
 - Kind `نوع`: `دریافتی` (receipt, the default) or `پرداختی` (payment)
-- Amount `مبلغ (تومان)`: a whole Toman amount stored as an integer; Persian and Arabic-Indic digits plus grouping separators are accepted on input; blank means unknown
+- Amount `مبلغ (تومان)`: a whole Toman amount stored as an integer; Persian and Arabic-Indic digits plus grouping separators are accepted on input; blank means unknown; a value is capped at 999,999,999,999,999 Toman
 - Subject `بابت`: what the money movement was for
 - Counterparty `طرف حساب`: who paid or was paid
 - Method `روش پرداخت`: `نقدی`, `کارت به کارت`, `واریز بانکی`, `چک`, or `سایر`; blank allowed
@@ -90,7 +90,7 @@ The «دریافتی و پرداختی» finance destination stores one record p
 - Notes `توضیحات`
 - Creator `ثبت‌کننده`: the manager who stored the entry, set by the system rather than the form
 
-All fields are optional, so an entry with no amount and no reason is valid; a missing kind defaults to `دریافتی`. Amounts cannot be negative or fractional: the form rejects them with a field error and a database check constraint backs the rule. The list shows entries newest first with totals for receipts and payments. The balance is receipts minus payments, and entries with an unknown amount are excluded from the totals rather than counted as zero.
+All fields are optional, so an entry with no amount and no reason is valid; a missing kind defaults to `دریافتی`. Amounts cannot be negative or fractional, and a grouping separator is accepted only in proper thousands groups (`۱٬۰۰۰٬۰۰۰` is valid, `1,5` is not): the form rejects the rest with a field error and a database check constraint backs the non-negative rule. The list shows entries newest first with totals for receipts and payments. The balance is receipts minus payments, and entries with an unknown amount are excluded from the totals rather than counted as zero.
 
 The ledger has no status, archive, trash, restore, or retention rule, and this issue adds no delete action; a mistake is corrected by editing, which keeps the original creator. There is no uniqueness rule: repeated submissions create separate entries, and the ledger does not de-duplicate them. Only a manager can read or write the ledger, matching the existing finance access model. No external accounting service, notification, or other side effect is involved.
 
