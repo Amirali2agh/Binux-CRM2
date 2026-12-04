@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from crm.models import Customer
+from crm.models import ARCHIVE_RETENTION, Customer
 
 
 class Command(BaseCommand):
@@ -27,7 +27,7 @@ class Command(BaseCommand):
             Customer.objects.bulk_update(rejected, ("archived_at",))
 
         archived_count, _ = Customer.objects.filter(
-            archived_at__lte=now - timedelta(days=30)
+            archived_at__lte=now - ARCHIVE_RETENTION
         ).delete()
         trashed_count, _ = Customer.objects.filter(
             trashed_at__lte=now - timedelta(days=10)

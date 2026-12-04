@@ -7,6 +7,10 @@ from django.utils import timezone
 
 from .phones import phone_match_key
 
+# The documented archive retention is two elapsed months, counted as 60 days so
+# the rule stays timestamp arithmetic rather than calendar-month arithmetic.
+ARCHIVE_RETENTION = timedelta(days=60)
+
 
 class CustomerNumberSequence(models.Model):
     category = models.CharField(max_length=20, unique=True)
@@ -283,13 +287,13 @@ class Customer(models.Model):
             self.restored_from = self.RestoreSource.TRASH
             self.trashed_at = None
         elif self.archived_at:
-            if now >= self.archived_at + timedelta(days=30):
+            if now >= self.archived_at + ARCHIVE_RETENTION:
                 return False
             self.restored_from = self.RestoreSource.ARCHIVE
             self.archived_at = None
         elif self.status == self.Status.REJECTED:
             archive_deadline = self.status_changed_at + timedelta(hours=2)
-            if now < archive_deadline or now >= archive_deadline + timedelta(days=30):
+            if now < archive_deadline or now >= archive_deadline + ARCHIVE_RETENTION:
                 return False
             self.restored_from = self.RestoreSource.ARCHIVE
         else:

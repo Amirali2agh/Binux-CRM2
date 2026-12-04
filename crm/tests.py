@@ -1318,13 +1318,13 @@ class CustomerLifecycleCommandTests(TestCase):
     def test_archive_and_trash_are_permanently_deleted_at_retention_boundaries(self):
         now = timezone.now()
         archived_due = Customer.objects.create(
-            name="Archived due", archived_at=now - timedelta(days=30) - timedelta(seconds=1)
+            name="Archived due", archived_at=now - timedelta(days=60) - timedelta(seconds=1)
         )
         trash_due = Customer.objects.create(
             name="Trash due", trashed_at=now - timedelta(days=10) - timedelta(seconds=1)
         )
         archived_not_due = Customer.objects.create(
-            name="Archived not due", archived_at=now - timedelta(days=30) + timedelta(seconds=30)
+            name="Archived not due", archived_at=now - timedelta(days=60) + timedelta(seconds=30)
         )
         trash_not_due = Customer.objects.create(
             name="Trash not due", trashed_at=now - timedelta(days=10) + timedelta(seconds=30)
@@ -1334,6 +1334,14 @@ class CustomerLifecycleCommandTests(TestCase):
         self.assertFalse(Customer.objects.filter(pk=trash_due.pk).exists())
         self.assertTrue(Customer.objects.filter(pk=archived_not_due.pk).exists())
         self.assertTrue(Customer.objects.filter(pk=trash_not_due.pk).exists())
+
+        rerun_output = StringIO()
+        call_command("process_customer_lifecycle", stdout=rerun_output)
+        self.assertTrue(Customer.objects.filter(pk=archived_not_due.pk).exists())
+        self.assertTrue(Customer.objects.filter(pk=trash_not_due.pk).exists())
+        self.assertIn(
+            "permanently deleted 0 archived and 0 trashed", rerun_output.getvalue()
+        )
 
     def test_restore_preserves_the_explicit_transition_timestamp(self):
         now = timezone.now() - timedelta(seconds=5)
@@ -1349,24 +1357,52 @@ class CustomerLifecycleCommandTests(TestCase):
         expired_rejected = Customer.objects.create(
             name="Expired implicit archive",
             status=Customer.Status.REJECTED,
-            status_changed_at=now - timedelta(days=31),
+            status_changed_at=now - timedelta(days=61),
         )
         self.assertFalse(expired_rejected.restore(now=now))
+
+    def test_implicit_archive_retention_boundary_is_sixty_days_after_archive_due(self):
+        now = timezone.now()
+        inside = Customer.objects.create(
+            name="Inside implicit archive",
+            status=Customer.Status.REJECTED,
+            status_changed_at=now - timedelta(days=60) + timedelta(hours=2, seconds=1),
+        )
+        at_expiry = Customer.objects.create(
+            name="Implicit archive at expiry",
+            status=Customer.Status.REJECTED,
+            status_changed_at=now - timedelta(days=60, hours=2),
+        )
+        outside = Customer.objects.create(
+            name="Outside implicit archive",
+            status=Customer.Status.REJECTED,
+            status_changed_at=now - timedelta(days=60, hours=2, seconds=1),
+        )
+        self.assertTrue(inside.restore(now=now))
+        inside.refresh_from_db()
+        self.assertEqual(inside.status, Customer.Status.FOLLOW_UP)
+        self.assertEqual(inside.restored_from, Customer.RestoreSource.ARCHIVE)
+        self.assertFalse(at_expiry.restore(now=now))
+        self.assertFalse(outside.restore(now=now))
 
     def test_restoration_is_refused_at_retention_expiry(self):
         now = timezone.now()
         archived = Customer.objects.create(
-            name="Expired archive", archived_at=now - timedelta(days=30)
+            name="Expired archive", archived_at=now - timedelta(days=60)
+        )
+        archived_inside = Customer.objects.create(
+            name="Recoverable archive", archived_at=now - timedelta(days=60) + timedelta(seconds=30)
         )
         trashed = Customer.objects.create(
             name="Expired trash", trashed_at=now - timedelta(days=10)
         )
         self.assertFalse(archived.restore(now=now))
+        self.assertTrue(archived_inside.restore(now=now))
         self.assertFalse(trashed.restore(now=now))
         expired_rejected = Customer.objects.create(
             name="Expired implicit archive",
             status=Customer.Status.REJECTED,
-            status_changed_at=now - timedelta(days=31),
+            status_changed_at=now - timedelta(days=61),
         )
         self.assertFalse(expired_rejected.restore(now=now))
 
