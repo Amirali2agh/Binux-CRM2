@@ -14,14 +14,14 @@ whitespace, so an existing CRM value still matches itself.
 
 import re
 
-_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+from .digits import PERSIAN_AND_ARABIC_DIGITS
 
 
 def normalize_phone(value):
     """Return canonical ``98`` + national digits, or ``""`` when ``value`` is not an Iranian number."""
     if not isinstance(value, str):
         return ""
-    digits = re.sub(r"\D", "", value.translate(_DIGIT_TRANSLATION))
+    digits = re.sub(r"\D", "", value.translate(PERSIAN_AND_ARABIC_DIGITS))
     if digits.startswith("0098"):
         digits = digits[2:]
     if digits.startswith("98"):
@@ -59,7 +59,7 @@ def phone_match_key(value):
         return normalized
     # Not an Iranian number: ignore surrounding whitespace only, so an existing
     # CRM value such as "test-known-number" still matches itself exactly.
-    return "".join(value.strip().translate(_DIGIT_TRANSLATION).split())
+    return "".join(value.strip().translate(PERSIAN_AND_ARABIC_DIGITS).split())
 
 
 def _from_national(national):

@@ -236,6 +236,43 @@ async def main():
                 f"Phone-assignment page overflows at {width}px: {dimensions}"
             )
 
+        response = await page.goto(f"{BASE_URL}/finance/receipts-payments/")
+        assert response and response.status == 200
+        assert await page.locator("html").get_attribute("dir") == "rtl"
+        assert await page.get_by_role("heading", name="دریافتی و پرداختی").count() == 1
+        assert await page.get_by_text("هنوز دریافت یا پرداختی ثبت نشده است").count() == 1
+        assert await page.locator('a[href="/finance/receipts-payments/new/"]').count() == 1
+        for width in (1440, 390, 320):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            dimensions = await page.evaluate(
+                "({viewport: document.documentElement.clientWidth, "
+                "document: document.documentElement.scrollWidth})"
+            )
+            assert dimensions["document"] <= dimensions["viewport"], (
+                f"Receipts-and-payments page overflows at {width}px: {dimensions}"
+            )
+
+        response = await page.goto(f"{BASE_URL}/finance/receipts-payments/new/")
+        assert response and response.status == 200
+        assert await page.get_by_role("heading", name="ثبت دریافت/پرداخت").count() == 1
+        for label in ("نوع", "مبلغ (تومان)", "بابت", "طرف حساب", "تاریخ", "روش پرداخت"):
+            assert await page.get_by_label(label).is_visible(), (
+                f"The receipts-and-payments form is missing the {label} field"
+            )
+        method_options = page.locator('select[name="method"] option')
+        assert await method_options.count() == 6
+        assert await page.locator('select[name="method"] option[value=""]').inner_text() == "انتخاب نشده"
+        assert await page.get_by_label("مبلغ (تومان)").get_attribute("inputmode") == "numeric"
+        for width in (1440, 390, 320):
+            await page.set_viewport_size({"width": width, "height": 1000})
+            dimensions = await page.evaluate(
+                "({viewport: document.documentElement.clientWidth, "
+                "document: document.documentElement.scrollWidth})"
+            )
+            assert dimensions["document"] <= dimensions["viewport"], (
+                f"Receipts-and-payments form overflows at {width}px: {dimensions}"
+            )
+
         response = await page.goto(f"{BASE_URL}/management/dashboard/")
         assert response and response.status == 200
         assert await page.locator("html").get_attribute("dir") == "rtl"
@@ -299,7 +336,8 @@ async def main():
 
         assert not page_errors, f"Browser JavaScript errors: {page_errors}"
         print("Browser checks passed: calendar/theme, user management, customer "
-              "assignment, and manager call dashboard at 1440/390/320px; no overflow/page errors.")
+              "assignment, receipts-and-payments, and manager call dashboard at "
+              "1440/390/320px; no overflow/page errors.")
         await browser.close()
 
 

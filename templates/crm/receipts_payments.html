@@ -1,0 +1,38 @@
+{% extends 'crm/base.html' %}
+{% load crm_format %}
+{% block content %}
+<section class="page-heading" aria-labelledby="page-title">
+  <div><h1 id="page-title">{{ page.title }}</h1><p class="page-lead">{{ page.description }}</p></div>
+  <a class="primary-action" href="{% url 'crm:receipts_payment_create' %}">ثبت دریافت/پرداخت</a>
+</section>
+{% if messages %}<div class="form-success" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+{% if entries %}
+<section class="ledger-summary" aria-label="جمع‌های دفتر دریافت و پرداخت">
+  <article class="ledger-card"><span>مجموع دریافتی‌ها</span><strong>{{ receipt_total|toman }}</strong></article>
+  <article class="ledger-card ledger-card--payment"><span>مجموع پرداختی‌ها</span><strong>{{ payment_total|toman }}</strong></article>
+  <article class="ledger-card ledger-card--balance{% if balance < 0 %} ledger-card--negative{% endif %}"><span>مانده</span><strong>{{ balance|toman }}</strong></article>
+</section>
+<section class="display-surface" aria-label="{{ page.title }}">
+  <div class="surface-heading"><h2>آخرین دریافت‌ها و پرداخت‌ها</h2><span>{{ entries|length }} مورد</span></div>
+  <div class="table-wrap">
+    <table class="customer-table ledger-table">
+      <thead><tr><th scope="col">نوع</th><th scope="col">مبلغ</th><th scope="col">بابت</th><th scope="col">طرف حساب</th><th scope="col">تاریخ</th><th scope="col">روش پرداخت</th><th scope="col">ثبت‌کننده</th><th scope="col">ویرایش</th></tr></thead>
+      <tbody>{% for entry in entries %}<tr>
+        <td><span class="mobile-cell-label" aria-hidden="true">نوع</span><span class="ledger-kind ledger-kind--{{ entry.kind }}">{{ entry.get_kind_display }}</span></td>
+        <td class="ledger-amount"><span class="mobile-cell-label" aria-hidden="true">مبلغ</span><span>{{ entry.amount|toman }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">بابت</span><span>{{ entry.subject|default:'—' }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">طرف حساب</span><span>{{ entry.counterparty|default:'—' }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">تاریخ</span><span>{{ entry.occurred_on|jalali_date }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">روش پرداخت</span><span>{{ entry.get_method_display|default:'—' }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">ثبت‌کننده</span><span>{{ entry.created_by.get_username|default:'—' }}</span></td>
+        <td><span class="mobile-cell-label" aria-hidden="true">ویرایش</span><span><a href="{% url 'crm:receipts_payment_update' entry.pk %}">ویرایش</a></span></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="display-surface" aria-label="{{ page.title }}">
+  <div class="empty-state"><svg class="icon empty-symbol" aria-hidden="true"><use href="#icon-empty"/></svg><h3>هنوز دریافت یا پرداختی ثبت نشده است</h3><p>با «ثبت دریافت/پرداخت» اولین مورد را وارد کنید.</p></div>
+</section>
+{% endif %}
+{% endblock %}
