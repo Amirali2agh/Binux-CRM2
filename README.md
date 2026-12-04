@@ -53,6 +53,7 @@ The remaining menu groups are roadmap placeholders. Do not treat demo samples as
 - `docs/setup.md` — environment, run, test, and migration guidance.
 - `docs/domain-glossary.md` — approved product terms, customer lifecycle, and open decisions.
 - `docs/noghtefone-integration.md` — Noghtefone webhook setup, secrets, matching rules, and open provider questions.
+- `docs/mcp-integration.md` — CRM MCP tools, approval flow, duplicate rules, and the Hermes profile configuration.
 - `.github/ISSUE_TEMPLATE/feature_request.md` — scoped, testable feature and learning issue template.
 
 ## Assets
