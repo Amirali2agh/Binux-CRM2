@@ -1,15 +1,18 @@
 """Approved batch customer import used by machine clients.
 
-Everything a proposed batch means lives here: how a row is normalized, when it
-counts as a duplicate, what makes it invalid, and how an approved row becomes a
-customer. The module knows nothing about MCP, Telegram, or HTTP, so the same
-rules can be tested without any client.
+This module normalizes a proposed batch, classifies each row, and writes the
+approved rows. It knows nothing about MCP, Telegram, or HTTP, so the rules can be
+tested without any client.
+
+Phone uniqueness is a domain rule owned by the model (`Customer.clean()`, per
+`docs/domain-glossary.md`). The batch pre-computes one index so it can report a
+duplicate per row with the customer that already holds the number, and the
+model's own check still runs as the final guard when an approved row is saved.
 """
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterable, Mapping
 
 from django.core.exceptions import ValidationError
@@ -18,13 +21,15 @@ from django.db import IntegrityError, transaction
 from ..models import Customer
 from ..phones import unique_phone_keys
 
-logger = logging.getLogger(__name__)
-
 MAX_ROWS = 50
 
 READY = "ready"
 DUPLICATE = "duplicate"
 INVALID = "invalid"
+
+# Only these fields come from a proposal row. Status, category, and assignment
+# are fixed by the import path, so they are not validated here.
+VALIDATED_FIELDS = ("name", "business_name", "business_type", "phone", "source", "notes")
 
 SOURCE_ALIASES: dict[str, str] = {
     Customer.Source.PHONE.label: Customer.Source.PHONE.value,
@@ -63,6 +68,30 @@ def _messages(error: ValidationError) -> str:
             f"{field}: {' '.join(messages)}" for field, messages in error.message_dict.items()
         )
     return " ".join(error.messages)
+
+
+def _field_errors(kwargs: Mapping[str, Any]) -> str:
+    """Field-level checks for one row, without the cross-record phone scan.
+
+    The batch already looked every number up once in `existing_phone_index()`,
+    so repeating `Customer.clean()` here would rescan the customer table for
+    every row. `Customer.save()` still runs the full validation when the row is
+    written.
+    """
+    customer = Customer(**kwargs)
+    messages: list[str] = []
+    for field_name in VALIDATED_FIELDS:
+        field = Customer._meta.get_field(field_name)
+        try:
+            field.clean(getattr(customer, field.attname), customer)
+        except ValidationError as error:
+            messages.extend(error.messages)
+    return "; ".join(messages)
+
+
+def _first_clash(keys: Iterable[str], existing: Mapping[str, str], seen: set[str]) -> str:
+    """Return the first key already used by a stored customer or this batch."""
+    return next((key for key in keys if key in existing or key in seen), "")
 
 
 @dataclass(frozen=True)
@@ -140,28 +169,24 @@ class ImportPlan:
 def existing_phone_index() -> dict[str, str]:
     """Map every phone key in the CRM to the customer that owns it.
 
-    Trashed customers keep their numbers reserved for duplicate checks so a
-    restore cannot create two customers with the same number. When two
-    customers already share a key, the oldest one is reported so the answer
-    stays stable between calls.
+    The rule covers every lifecycle state, including Trash, because the number
+    stays registered until the record is purged (see the phone-uniqueness rule
+    in `docs/domain-glossary.md`). When two legacy customers share a key, the
+    oldest one is reported so the answer stays stable between calls.
     """
     index: dict[str, str] = {}
     queryset = (
-        Customer.objects.filter(trashed_at__isnull=True)
-        .order_by("pk")
-        .values_list("customer_number", "phone", "phone_secondary", "phone_tertiary")
+        Customer.objects.order_by("pk").values_list(
+            "customer_number", *Customer.PHONE_FIELDS
+        )
     )
-    for number, primary, secondary, tertiary in queryset.iterator(chunk_size=500):
-        for key, _ in unique_phone_keys((primary, secondary, tertiary)):
+    for number, *phones in queryset.iterator(chunk_size=500):
+        for key, _ in unique_phone_keys(phones):
             index.setdefault(key, number)
     return index
 
 
-def build_plan(
-    raw_rows: Iterable[Mapping[str, Any]] | None,
-    *,
-    existing: dict[str, str] | None = None,
-) -> ImportPlan:
+def build_plan(raw_rows: Iterable[Mapping[str, Any]] | None) -> ImportPlan:
     """Normalize and judge a batch without writing anything."""
     rows = list(raw_rows or [])
     if not rows:
@@ -169,7 +194,7 @@ def build_plan(
     if len(rows) > MAX_ROWS:
         raise BatchRejected(f"حداکثر {MAX_ROWS} ردیف در هر پیشنهاد مجاز است.")
 
-    index = existing_phone_index() if existing is None else existing
+    index = existing_phone_index()
     seen: set[str] = set()
     planned: list[PlannedRow] = []
 
@@ -203,30 +228,26 @@ def build_plan(
         keys = row.phone_keys()
 
         if not (row.name or row.business_name or keys):
-            row = _replace(
+            row = replace(
                 row, status=INVALID, reason="نام، نام کسب‌وکار و شماره تلفن هر سه خالی هستند."
             )
         else:
-            clash = next((index[key] for key in keys if key in index), "")
-            batch_clash = next((key for key in keys if key in seen), "")
-            if clash:
-                row = _replace(
+            clash = _first_clash(keys, index, seen)
+            if clash and clash in index:
+                row = replace(
                     row,
                     status=DUPLICATE,
                     reason="این شماره قبلاً در CRM ثبت شده است.",
-                    existing_customer_number=clash,
+                    existing_customer_number=index[clash],
                 )
-            elif batch_clash:
-                row = _replace(
+            elif clash:
+                row = replace(
                     row, status=DUPLICATE, reason="این شماره در همین فهرست تکرار شده است."
                 )
             else:
-                try:
-                    Customer(**row.customer_kwargs()).full_clean(
-                        validate_unique=False, validate_constraints=False
-                    )
-                except ValidationError as error:
-                    row = _replace(row, status=INVALID, reason=_messages(error))
+                problem = _field_errors(row.customer_kwargs())
+                if problem:
+                    row = replace(row, status=INVALID, reason=problem)
                 else:
                     seen.update(keys)
 
@@ -235,17 +256,13 @@ def build_plan(
     return ImportPlan(rows=tuple(planned))
 
 
-def _replace(row: PlannedRow, **changes: Any) -> PlannedRow:
-    values = row.__dict__ | changes
-    return PlannedRow(**values)
-
-
 def commit_rows(rows: Iterable[PlannedRow]) -> dict[str, Any]:
     """Create the ready rows after a human approved the batch.
 
-    Duplicates are re-checked inside the transaction because the CRM may have
-    changed between the proposal and the approval. Each row is saved in its own
-    savepoint so one rejected row cannot discard the others.
+    The duplicate index is read once, before any row is written, and then each
+    row is checked against it plus the batch. `Customer.save()` re-validates the
+    row — including the model's own phone-uniqueness check — inside its own
+    savepoint, so one rejected row cannot discard the others.
     """
     existing = existing_phone_index()
     seen: set[str] = set()
@@ -258,10 +275,10 @@ def commit_rows(rows: Iterable[PlannedRow]) -> dict[str, Any]:
             continue
 
         keys = row.phone_keys()
-        clash = next((key for key in keys if key in existing or key in seen), "")
+        clash = _first_clash(keys, existing, seen)
         if clash:
             skipped.append(
-                _replace(
+                replace(
                     row,
                     status=DUPLICATE,
                     reason="این شماره هنگام ثبت، تکراری شد.",
@@ -275,11 +292,11 @@ def commit_rows(rows: Iterable[PlannedRow]) -> dict[str, Any]:
                 customer = Customer(**row.customer_kwargs())
                 customer.save()
         except ValidationError as error:
-            skipped.append(_replace(row, status=INVALID, reason=_messages(error)).payload())
+            skipped.append(replace(row, status=INVALID, reason=_messages(error)).payload())
             continue
         except IntegrityError:
             skipped.append(
-                _replace(row, status=INVALID, reason="ذخیره این ردیف انجام نشد.").payload()
+                replace(row, status=INVALID, reason="ذخیره این ردیف انجام نشد.").payload()
             )
             continue
 

@@ -13,6 +13,14 @@ def row(**values):
     return values
 
 
+class FakeClock:
+    def __init__(self, now=1000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
 class McpToolTests(TestCase):
     def setUp(self):
         tools.store = ProposalStore()
@@ -79,6 +87,34 @@ class McpToolTests(TestCase):
 
         self.assertEqual(result["error"], "proposal_not_found")
         self.assertEqual(Customer.objects.count(), 0)
+
+    def test_committed_result_outlives_the_proposal_ttl(self):
+        clock = FakeClock()
+        tools.store = ProposalStore(
+            ttl_seconds=10, committed_ttl_seconds=600, clock=clock
+        )
+        proposal = tools._propose_sync([row(phone="09121234567")])
+
+        first = tools._commit_sync(proposal["proposal_id"], proposal["content_hash"])
+        clock.now += 30
+        second = tools._commit_sync(proposal["proposal_id"], proposal["content_hash"])
+
+        self.assertTrue(second["already_committed"])
+        self.assertEqual(second["created"], first["created"])
+        self.assertEqual(second["proposal_id"], proposal["proposal_id"])
+        self.assertEqual(Customer.objects.count(), 1)
+
+    def test_uncommitted_proposal_expires_at_the_proposal_ttl(self):
+        clock = FakeClock()
+        tools.store = ProposalStore(
+            ttl_seconds=10, committed_ttl_seconds=600, clock=clock
+        )
+        proposal = tools._propose_sync([row(phone="09121234567")])
+
+        clock.now += 30
+        result = tools._commit_sync(proposal["proposal_id"], proposal["content_hash"])
+
+        self.assertEqual(result["error"], "proposal_not_found")
 
     def test_empty_batch_is_rejected(self):
         self.assertEqual(tools._propose_sync([])["error"], "batch_rejected")

@@ -1,29 +1,31 @@
 """Customer search used by machine clients.
 
-Phone matching reuses the same keys as import and call ingestion, so a number
-typed in any documented Iranian form finds the customer that stores it in any
-other form.
+Iranian phone numbers match in every documented spelling, so a number typed as
+`+98…`, `989…`, `09…`, or in Persian digits finds the customer that stores it in
+any other form. Any other text is matched literally against the customer and
+business names.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from django.db.models import Q
 
 from ..models import Customer
-from ..phones import phone_match_key
+from ..phones import normalize_phone, phone_match_key
 
 MAX_LIMIT = 25
-_PHONE_TAIL = 7
+PHONE_TAIL = 7
+CANDIDATE_MULTIPLIER = 4
 
 
-def _phone_tail(query: str) -> str:
-    digits = re.sub(r"\D", "", query)
-    if len(digits) < _PHONE_TAIL:
+def _phone_search(text: str) -> str:
+    """Return the number's digit tail when the text is an Iranian number."""
+    canonical = normalize_phone(text)
+    if not canonical:
         return ""
-    return digits[-_PHONE_TAIL:]
+    return canonical[-PHONE_TAIL:]
 
 
 def search_customers(query: str, *, limit: int = 10) -> list[dict[str, Any]]:
@@ -42,31 +44,28 @@ def search_customers(query: str, *, limit: int = 10) -> list[dict[str, Any]]:
         Q(customer_number__iexact=text)
         | Q(name__icontains=text)
         | Q(business_name__icontains=text)
-        | Q(phone__icontains=text)
-        | Q(phone_secondary__icontains=text)
-        | Q(phone_tertiary__icontains=text)
     )
-    tail = _phone_tail(text)
+    for field_name in Customer.PHONE_FIELDS:
+        condition |= Q(**{f"{field_name}__icontains": text})
+
+    wanted = normalize_phone(text)
+    tail = _phone_search(text)
     if tail:
-        condition |= (
-            Q(phone__icontains=tail)
-            | Q(phone_secondary__icontains=tail)
-            | Q(phone_tertiary__icontains=tail)
-        )
+        for field_name in Customer.PHONE_FIELDS:
+            condition |= Q(**{f"{field_name}__icontains": tail})
 
     matches = list(
-        Customer.objects.select_related("assignee").filter(condition).order_by(
-            "-updated_at", "-pk"
-        )[: size * 4]
+        Customer.objects.select_related("assignee")
+        .filter(condition)
+        .order_by("-updated_at", "-pk")[: size * CANDIDATE_MULTIPLIER]
     )
-    wanted = phone_match_key(text)
     if wanted:
         matches = [
             customer
             for customer in matches
             if any(
-                phone_match_key(value) == wanted
-                for value in (customer.phone, customer.phone_secondary, customer.phone_tertiary)
+                phone_match_key(getattr(customer, field_name)) == wanted
+                for field_name in Customer.PHONE_FIELDS
             )
         ]
 

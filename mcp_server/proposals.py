@@ -5,6 +5,11 @@ Telegram, the owner approves them, and the agent commits the same proposal by
 id. The content hash makes the approval specific: a commit only succeeds for the
 exact rows the owner was shown, and a stored result makes a retried commit
 idempotent instead of creating the batch twice.
+
+An uncommitted proposal expires after `TTL_SECONDS`. A committed proposal keeps
+its result for `COMMITTED_TTL_SECONDS` so a retry can still return the same
+numbers. Restarting the process drops both, which is the documented limit of
+storing proposals in memory.
 """
 
 from __future__ import annotations
@@ -20,10 +25,11 @@ from typing import Any, Callable
 from crm.services.customer_import import ImportPlan, PlannedRow
 
 TTL_SECONDS = 30 * 60
+COMMITTED_TTL_SECONDS = 24 * 60 * 60
 
 
 def content_hash_for(rows: tuple[PlannedRow, ...] | list[PlannedRow]) -> str:
-    """Stable digest of the rows that will actually be created."""
+    """Digest of the exact list the owner was shown, rejected rows included."""
     payload = [row.customer_kwargs() for row in rows]
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -45,9 +51,11 @@ class ProposalStore:
         self,
         *,
         ttl_seconds: float = TTL_SECONDS,
+        committed_ttl_seconds: float = COMMITTED_TTL_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.ttl_seconds = ttl_seconds
+        self.committed_ttl_seconds = committed_ttl_seconds
         self._clock = clock
         self._lock = threading.Lock()
         self._items: dict[str, Proposal] = {}
@@ -80,7 +88,12 @@ class ProposalStore:
             self._items.clear()
 
     def _purge_expired_locked(self) -> None:
-        cutoff = self._clock() - self.ttl_seconds
-        expired = [key for key, item in self._items.items() if item.created_at <= cutoff]
+        now = self._clock()
+        expired = [
+            key
+            for key, item in self._items.items()
+            if item.created_at
+            <= now - (self.committed_ttl_seconds if item.result is not None else self.ttl_seconds)
+        ]
         for key in expired:
             del self._items[key]

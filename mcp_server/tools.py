@@ -76,7 +76,7 @@ def _commit_sync(proposal_id: str, content_hash: str) -> dict[str, Any]:
     if proposal.result is not None:
         return {**proposal.result, "already_committed": True}
 
-    result = commit_rows(proposal.plan.rows)
+    result = {**commit_rows(proposal.plan.rows), "proposal_id": proposal_id}
     store.record_result(proposal_id, result)
     logger.info(
         "mcp_import_committed proposal=%s created=%s skipped=%s",
@@ -84,7 +84,7 @@ def _commit_sync(proposal_id: str, content_hash: str) -> dict[str, Any]:
         result["created_count"],
         result["skipped_count"],
     )
-    return {**result, "already_committed": False, "proposal_id": proposal_id}
+    return {**result, "already_committed": False}
 
 
 async def search_customers(query: str, limit: int = 10) -> dict[str, Any]:
