@@ -14,7 +14,7 @@ from django.contrib.auth.models import Group
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.http import HttpResponseBadRequest, HttpResponseNotFound
 from django.shortcuts import get_object_or_404, redirect, render, reverse
@@ -35,11 +35,19 @@ from .forms import (
     CallOutcomeForm,
     CustomerForm,
     CustomerPhoneAssignmentForm,
+    ReceiptPaymentForm,
     TeamUserCreationForm,
     TeamUserUpdateForm,
 )
 from .jalali_calendar import build_month, to_persian_digits
-from .models import CallEvent, CallRecord, CallSyncRun, Customer, CustomerAssignment
+from .models import (
+    CallEvent,
+    CallRecord,
+    CallSyncRun,
+    Customer,
+    CustomerAssignment,
+    ReceiptPayment,
+)
 from .roles import (
     MARKETER_GROUP,
     customer_queryset_for_user,
@@ -386,6 +394,90 @@ def display_page(request, page_key):
             if page["kind"] == "table"
             else (),
         },
+    )
+
+
+def _ledger_context(title, description, **extra):
+    section, _ = PAGES["receipts_payments"]
+    return {
+        "sections": SECTIONS,
+        "section": section,
+        "page": {"title": title, "description": description, "kind": "ledger"},
+        "current_page": "receipts_payments",
+        **extra,
+    }
+
+
+@login_required
+@manager_required
+@require_safe
+def receipts_payments(request):
+    _, catalog_page = PAGES["receipts_payments"]
+    entries = ReceiptPayment.objects.select_related("created_by").all()
+    totals = entries.aggregate(
+        receipts=Sum("amount", filter=Q(kind=ReceiptPayment.Kind.RECEIPT)),
+        payments=Sum("amount", filter=Q(kind=ReceiptPayment.Kind.PAYMENT)),
+    )
+    receipt_total = totals["receipts"] or 0
+    payment_total = totals["payments"] or 0
+    return render(
+        request,
+        "crm/receipts_payments.html",
+        _ledger_context(
+            catalog_page["title"],
+            catalog_page["description"],
+            entries=entries,
+            receipt_total=receipt_total,
+            payment_total=payment_total,
+            balance=receipt_total - payment_total,
+        ),
+    )
+
+
+@login_required
+@manager_required
+@require_http_methods(["GET", "POST"])
+def receipts_payment_create(request):
+    form = ReceiptPaymentForm(
+        request.POST if request.method == "POST" else None
+    )
+    if request.method == "POST" and form.is_valid():
+        entry = form.save(commit=False)
+        entry.created_by = request.user
+        entry.save()
+        messages.success(request, "دریافت/پرداخت ثبت شد.")
+        return redirect("crm:receipts_payments")
+    return render(
+        request,
+        "crm/receipts_payment_form.html",
+        _ledger_context(
+            "ثبت دریافت/پرداخت",
+            "همهٔ فیلدها اختیاری‌اند؛ مبلغ به تومان وارد می‌شود.",
+            form=form,
+        ),
+    )
+
+
+@login_required
+@manager_required
+@require_http_methods(["GET", "POST"])
+def receipts_payment_update(request, pk):
+    entry = get_object_or_404(ReceiptPayment, pk=pk)
+    form = ReceiptPaymentForm(
+        request.POST if request.method == "POST" else None, instance=entry
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "تغییرات دریافت/پرداخت ذخیره شد.")
+        return redirect("crm:receipts_payments")
+    return render(
+        request,
+        "crm/receipts_payment_form.html",
+        _ledger_context(
+            "ویرایش دریافت/پرداخت",
+            "همهٔ فیلدها اختیاری‌اند؛ مبلغ به تومان وارد می‌شود.",
+            form=form,
+        ),
     )
 
 

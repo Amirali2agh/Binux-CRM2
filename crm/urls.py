@@ -43,12 +43,27 @@ urlpatterns = [
         views.noghtefone_webhook,
         name="noghtefone_webhook",
     ),
+    path(
+        "finance/receipts-payments/",
+        views.receipts_payments,
+        name="receipts_payments",
+    ),
+    path(
+        "finance/receipts-payments/new/",
+        views.receipts_payment_create,
+        name="receipts_payment_create",
+    ),
+    path(
+        "finance/receipts-payments/<int:pk>/edit/",
+        views.receipts_payment_update,
+        name="receipts_payment_update",
+    ),
 ]
 for section in SECTIONS:
     for page in section["pages"]:
         if page["name"] in {
             "calendar", "customer_list", "follow_ups", "tasks", "completed_customers",
-            "customer_archive", "customer_trash",
+            "customer_archive", "customer_trash", "receipts_payments",
         }:
             continue
         urlpatterns.append(

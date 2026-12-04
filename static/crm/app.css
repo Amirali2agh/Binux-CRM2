@@ -1263,3 +1263,31 @@ html[data-theme="dark"] .jalali-calendar th:last-child {
     transition: none;
   }
 }
+
+.ledger-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 18px; }
+.ledger-card { display: grid; gap: 6px; padding: 16px 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.ledger-card span { color: #657389; font-size: 12px; }
+.ledger-card strong { color: #1b2b46; font-size: 20px; font-variant-numeric: tabular-nums; }
+.ledger-card--payment strong { color: #8a3b3b; }
+.ledger-card--balance strong { color: #275d43; }
+.ledger-card--negative strong { color: #a33a3a; }
+.ledger-table .ledger-amount span:last-child { white-space: nowrap; }
+.ledger-table .ledger-amount { font-variant-numeric: tabular-nums; }
+.ledger-kind { display: inline-block; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700; }
+.ledger-kind--receipt { background: #e8f5ee; color: #1f6b45; }
+.ledger-kind--payment { background: #fdecec; color: #a33a3a; }
+html[data-theme="dark"] .ledger-card { background: #4a4a4a; border-color: #626262; }
+html[data-theme="dark"] .ledger-card span { color: #d5d5d5; }
+html[data-theme="dark"] .ledger-card strong { color: #fff; }
+html[data-theme="dark"] .ledger-card--payment strong { color: #ffb3b3; }
+html[data-theme="dark"] .ledger-card--balance strong { color: #9ee3b3; }
+html[data-theme="dark"] .ledger-card--negative strong { color: #ffb3b3; }
+html[data-theme="dark"] .mobile-cell-label { color: #d5d5d5; }
+html[data-theme="dark"] .ledger-kind--receipt { background: #2f4f3c; color: #b9f0cd; }
+html[data-theme="dark"] .ledger-kind--payment { background: #4f3131; color: #ffc2c2; }
+@media (max-width: 900px) {
+  .ledger-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .ledger-summary { grid-template-columns: minmax(0, 1fr); }
+}

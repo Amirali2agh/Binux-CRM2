@@ -76,6 +76,24 @@ The archive is separate from trash. It contains manually archived customers and 
 
 Deleting a customer moves it to trash rather than deleting it immediately. It remains recoverable for 10 elapsed days after deletion, then is permanently deleted. Restoring from trash is allowed before expiry and sets status to Follow-up with the origin marked as Trash. Trash is not the archive.
 
+## Receipts and payments ledger
+
+The «دریافتی و پرداختی» finance destination stores one record per money movement (issue #71). Agreed attributes:
+
+- Kind `نوع`: `دریافتی` (receipt, the default) or `پرداختی` (payment)
+- Amount `مبلغ (تومان)`: a whole Toman amount stored as an integer; Persian and Arabic-Indic digits plus grouping separators are accepted on input; blank means unknown
+- Subject `بابت`: what the money movement was for
+- Counterparty `طرف حساب`: who paid or was paid
+- Method `روش پرداخت`: `نقدی`, `کارت به کارت`, `واریز بانکی`, `چک`, or `سایر`; blank allowed
+- Date `تاریخ`: an optional Jalali date entered as `۱۴۰۴/۰۹/۱۳`, stored as a Gregorian date and displayed in Jalali
+- Reference `شماره پیگیری / چک`
+- Notes `توضیحات`
+- Creator `ثبت‌کننده`: the manager who stored the entry, set by the system rather than the form
+
+All fields are optional, so an entry with no amount and no reason is valid; a missing kind defaults to `دریافتی`. Amounts cannot be negative or fractional: the form rejects them with a field error and a database check constraint backs the rule. The list shows entries newest first with totals for receipts and payments. The balance is receipts minus payments, and entries with an unknown amount are excluded from the totals rather than counted as zero.
+
+The ledger has no status, archive, trash, restore, or retention rule, and this issue adds no delete action; a mistake is corrected by editing, which keeps the original creator. There is no uniqueness rule: repeated submissions create separate entries, and the ledger does not de-duplicate them. Only a manager can read or write the ledger, matching the existing finance access model. No external accounting service, notification, or other side effect is involved.
+
 ## Integrations
 
 Issue #25 connects CRM call history to Noghtefone. Signed webhooks are the primary ingestion path. `sync_noghte_calls` is an operator-run, read-only outbound backfill. Neither path places calls. No scheduler is configured. Details and open provider questions are in `docs/noghtefone-integration.md`.
@@ -95,3 +113,6 @@ Iranian numbers `0912…`, `+98912…`, `98912…`, and `912…` are the same su
 - Exact transition behavior for statuses other than the documented archive/trash restore flow.
 - Which hosting scheduler will periodically run `process_customer_lifecycle` and how its failures will be monitored; no deployment target has been selected.
 - Which additional external services will be integrated and which one owns each shared field.
+- Whether receipts and payments should reference a customer or a contract, and whether a picker or a customer number is the better selector.
+- Whether ledger entries need an edit audit trail or a soft-delete/restore lifecycle like customers.
+- Whether amounts should also support Rial or another currency, and whether anyone besides managers should access the ledger.

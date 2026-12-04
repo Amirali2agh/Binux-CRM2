@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -475,3 +476,60 @@ class CustomerAssignment(models.Model):
                 name="one_active_assignment_per_customer",
             )
         ]
+
+
+class ReceiptPayment(models.Model):
+    """One money movement recorded in the internal receipts-and-payments ledger."""
+
+    class Kind(models.TextChoices):
+        RECEIPT = "receipt", "دریافتی"
+        PAYMENT = "payment", "پرداختی"
+
+    class Method(models.TextChoices):
+        CASH = "cash", "نقدی"
+        CARD = "card", "کارت به کارت"
+        TRANSFER = "transfer", "واریز بانکی"
+        CHEQUE = "cheque", "چک"
+        OTHER = "other", "سایر"
+
+    kind = models.CharField(
+        "نوع", max_length=10, choices=Kind.choices, default=Kind.RECEIPT
+    )
+    amount = models.BigIntegerField(
+        "مبلغ (تومان)",
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(0)],
+    )
+    subject = models.CharField("بابت", max_length=255, blank=True)
+    counterparty = models.CharField("طرف حساب", max_length=255, blank=True)
+    method = models.CharField(
+        "روش پرداخت", max_length=10, choices=Method.choices, blank=True
+    )
+    occurred_on = models.DateField("تاریخ", blank=True, null=True)
+    reference = models.CharField("شماره پیگیری / چک", max_length=100, blank=True)
+    notes = models.TextField("توضیحات", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="ثبت‌کننده",
+        related_name="receipt_payments",
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__isnull=True) | models.Q(amount__gte=0),
+                name="receipt_payment_amount_non_negative",
+            )
+        ]
+
+    def __str__(self):
+        if self.amount is None:
+            return self.get_kind_display()
+        return f"{self.get_kind_display()} · {self.amount:,} تومان"
