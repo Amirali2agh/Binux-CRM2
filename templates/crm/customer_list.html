@@ -28,11 +28,12 @@
         <td>{{ customer.customer_number }}</td>
         <td><a href="{% url 'crm:customer_detail' customer.pk %}">{{ customer.name|default:'بدون نام' }}</a>{% if customer.business_name %}<small>{{ customer.business_name }}</small>{% endif %}{% if customer.restored_from == 'archive' %}<small class="restore-origin">از بایگانی برگشته</small>{% elif customer.restored_from == 'trash' %}<small class="restore-origin">از زباله‌دان برگشته</small>{% endif %}</td>
         <td>{{ customer.get_category_display }}</td>
-        <td>{% for phone_label, phone_number in customer.phone_numbers %}<small>{{ phone_label }}: {{ phone_number }}</small>{% empty %}—{% endfor %}</td>
+        <td class="customer-phones">{% for phone_label, phone_number in customer.phone_numbers %}<button class="copy-phone" type="button" data-copy-phone="{{ phone_number }}" aria-label="کپی {{ phone_label }}: {{ phone_number }}" title="کپی شماره"><svg class="icon copy-phone-icon" aria-hidden="true"><use href="#icon-copy"/></svg><span>{{ phone_label }}: <span class="copy-phone-value" dir="ltr">{{ phone_number }}</span></span></button>{% empty %}—{% endfor %}</td>
         <td>{{ customer.get_status_display }}</td><td>{{ customer.assignee.get_username|default:'—' }}</td>
         {% if request.user|has_crm_role:'CRM Manager' %}<td class="row-actions">{% if current_page == 'customer_archive' or current_page == 'customer_trash' %}<form method="post" action="{% url 'crm:customer_restore' customer.pk %}">{% csrf_token %}<button type="submit">بازیابی</button></form>{% else %}<a href="{% url 'crm:customer_update' customer.pk %}">ویرایش</a>{% if current_page == 'customer_list' and customer.can_add_phone %}<a href="{% url 'crm:customer_update' customer.pk %}#{{ customer.next_phone_field }}">افزودن شماره</a>{% endif %}<form method="post" action="{% url 'crm:customer_archive_action' customer.pk %}">{% csrf_token %}<button type="submit">بایگانی</button></form><form method="post" action="{% url 'crm:customer_delete' customer.pk %}">{% csrf_token %}<button type="submit">حذف</button></form>{% endif %}</td>{% endif %}
       </tr>{% empty %}<tr><td colspan="7">موردی برای نمایش وجود ندارد.</td></tr>{% endfor %}</tbody>
     </table>
   </div>
 </section>
+<div class="copy-feedback" role="status" aria-live="polite" data-copy-feedback hidden></div>
 {% endblock %}

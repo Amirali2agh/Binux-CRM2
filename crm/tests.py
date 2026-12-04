@@ -890,6 +890,36 @@ class CustomerWorkflowTests(TestCase):
             f'href="{reverse("crm:customer_update", args=[full.pk])}#id_phone_secondary"',
         )
 
+    def test_customer_list_phone_numbers_are_copyable_buttons(self):
+        Customer.objects.create(
+            name="Copyable phones",
+            phone="09121234001",
+            phone_secondary="09121234002",
+        )
+        Customer.objects.create(name="No phone to copy")
+        response = self.client.get(reverse("crm:customer_list"))
+        for label, number in (
+            ("شماره اول", "09121234001"),
+            ("شماره دوم", "09121234002"),
+        ):
+            self.assertContains(
+                response,
+                '<button class="copy-phone" type="button" '
+                f'data-copy-phone="{number}" '
+                f'aria-label="کپی {label}: {number}" title="کپی شماره">',
+            )
+            self.assertContains(
+                response,
+                f'<span class="copy-phone-value" dir="ltr">{number}</span>',
+            )
+            self.assertContains(response, f"{label}:")
+        self.assertEqual(response.content.decode().count('class="copy-phone"'), 2)
+        self.assertContains(
+            response,
+            '<div class="copy-feedback" role="status" aria-live="polite" '
+            "data-copy-feedback hidden></div>",
+        )
+
     def test_duplicate_phone_is_rejected_and_names_the_existing_customer(self):
         Customer.objects.create(name="Existing owner", phone="09121234567")
         response = self.client.post(
