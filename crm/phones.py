@@ -14,6 +14,18 @@ whitespace, so an existing CRM value still matches itself.
 
 import re
 
+_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_DIAL_SEPARATORS = re.compile(r"[\s\-().]")
+
+def dial_number(value):
+    """Return an ASCII dial string for a ``sip:`` link.
+
+    Persian/Arabic digits are translated to ASCII and separators are dropped so
+    the softphone receives the number it can dial, while a leading ``+`` is kept.
+    """
+    if not isinstance(value, str):
+        return ""
+    return _DIAL_SEPARATORS.sub("", value.translate(_DIGIT_TRANSLATION))
 from .digits import PERSIAN_AND_ARABIC_DIGITS
 
 

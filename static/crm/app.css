@@ -844,12 +844,16 @@ textarea.form-control { min-height: 90px; resize: vertical; }
 .customer-filters a { display: inline-flex; align-items: center; background: #fff; color: #355c98; }
 .customer-table small { display: block; margin-top: 4px; color: #718199; font-size: 11px; }
 .customer-table .restore-origin { color: #275d43; font-weight: 700; }
-.customer-phones { min-width: 150px; }
-.copy-phone { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; margin-top: 5px; padding: 3px 7px 3px 4px; border: 1px solid transparent; border-radius: 7px; background: none; color: #718199; font-size: 11px; text-align: right; }
+.customer-phones { min-width: 168px; }
+.phone-entry { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+.copy-phone { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding: 3px 7px 3px 4px; border: 1px solid transparent; border-radius: 7px; background: none; color: #718199; font-size: 11px; text-align: right; }
 .copy-phone:hover { border-color: #d7e1ee; background: #f1f5fa; color: #294d80; }
 .copy-phone.is-copied { border-color: #b9dfc6; background: #f0faf3; color: #245c37; }
 .copy-phone-icon { flex: none; width: 13px; height: 13px; opacity: .8; }
 .copy-phone-value { font-variant-numeric: tabular-nums; letter-spacing: .2px; }
+.call-phone { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border: 1px solid #d7e1ee; border-radius: 7px; background: #fff; color: #355c98; }
+.call-phone:hover { border-color: #b9cbe4; background: #edf3fb; color: #1d3f6e; }
+.call-phone-icon { width: 13px; height: 13px; }
 .copy-phone-helper { position: fixed; top: 0; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .copy-feedback { position: fixed; inset-inline: 16px; bottom: 22px; z-index: 60; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 10px 18px; border-radius: 999px; background: #1f2f47; color: #fff; box-shadow: 0 12px 30px rgba(15, 25, 40, .28); font-size: 12px; font-weight: 650; text-align: center; }
 .copy-feedback:empty { display: none; }
@@ -1109,6 +1113,15 @@ html[data-theme="dark"] .copy-phone.is-copied {
   border-color: #4f7a5e;
   background: #304a37;
   color: #c8f2d4;
+}
+html[data-theme="dark"] .call-phone {
+  border-color: #777;
+  background: #4a4a4a;
+  color: #fff;
+}
+html[data-theme="dark"] .call-phone:hover {
+  border-color: #999;
+  background: #5c5c5c;
 }
 .calendar-legend { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 20px; border-top: 1px solid #edf1f5; color: #667990; font-size: 11px; }
 .calendar-legend-swatch { width: 12px; height: 12px; border-radius: 3px; background: #fff4f2; border: 1px solid #efc8c2; }

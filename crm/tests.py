@@ -1150,12 +1150,32 @@ class CustomerWorkflowTests(TestCase):
                 f'<span class="copy-phone-value" dir="ltr">{number}</span>',
             )
             self.assertContains(response, f"{label}:")
-        self.assertEqual(response.content.decode().count('class="copy-phone"'), 2)
+            self.assertContains(
+                response,
+                '<a class="call-phone" '
+                f'href="sip:{number}" '
+                f'aria-label="تماس با {label}: {number} در Linphone" '
+                'title="تماس با Linphone">',
+            )
+        html = response.content.decode()
+        self.assertEqual(html.count('class="copy-phone"'), 2)
+        self.assertEqual(html.count('class="call-phone"'), 2)
         self.assertContains(
             response,
             '<div class="copy-feedback" role="status" aria-live="polite" '
             "data-copy-feedback hidden></div>",
         )
+
+    def test_customer_list_phone_links_use_ascii_digits_for_dialing(self):
+        Customer.objects.create(
+            name="Persian digits",
+            phone="۰۹۱۲۱۲۳۴۵۶۷",
+            phone_secondary="۰۹۱۲-۱۲۳-۴۵۶۸",
+        )
+        response = self.client.get(reverse("crm:customer_list"))
+        self.assertContains(response, 'href="sip:09121234567"')
+        self.assertContains(response, 'href="sip:09121234568"')
+        self.assertNotContains(response, "sip:۰")
 
     def test_duplicate_phone_is_rejected_and_names_the_existing_customer(self):
         Customer.objects.create(name="Existing owner", phone="09121234567")
