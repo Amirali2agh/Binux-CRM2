@@ -14,7 +14,29 @@ A customer is a person or business managed by the internal team. Agreed attribut
 - Address
 - Notes/description
 
-All fields are optional. A missing status defaults to `بدون تماس`. Phone numbers are stored as entered; format and uniqueness are not validated. Existing phone values remain primary numbers when optional second and third numbers are introduced. `ارسالی` is the exception to optional assignment: it cannot be saved without an active Django user assigned.
+All fields are optional. A missing status defaults to `بدون تماس`. Existing phone values remain primary numbers when optional second and third numbers are introduced. `ارسالی` is the exception to optional assignment: it cannot be saved without an active Django user assigned.
+
+## Phone number uniqueness
+
+A number can be saved only once. A customer form or model save is rejected when
+any of the three phone fields matches a number already stored on another
+customer, or on another phone field of the same customer. The check covers every
+record regardless of lifecycle state: active, completed, archived, and trash. The
+rejection is a field error on the offending phone field, and the message names
+the customer that already holds the number and where that record lives.
+
+Iranian spellings of one subscriber count as the same number: `09121234567`,
+`+989121234567`, `989121234567`, `9121234567`, and Persian-digit forms. The
+existing `phone_match_key` normalization in `crm/phones.py` performs the
+comparison. Numbers are still stored exactly as typed; format itself is not
+rewritten. Values that are not recognizable Iranian numbers compare after
+removing surrounding whitespace and spacing, so a number saved before this rule
+still matches itself.
+
+Phone numbers remain optional, and a customer may store up to three different
+numbers. Records saved before this rule may still share a number; it is refused
+only when a phone field is written, so unrelated edits and lifecycle transitions
+keep working. Resolving those records is an open product decision.
 
 ## Customer category
 
@@ -72,7 +94,7 @@ Deleting a customer moves it to trash rather than deleting it immediately. It re
 
 Issue #25 connects CRM call history to Noghtefone. Signed webhooks are the primary ingestion path. `sync_noghte_calls` is an operator-run, read-only outbound backfill. Neither path places calls. No scheduler is configured. Details and open provider questions are in `docs/noghtefone-integration.md`.
 
-Iranian numbers `0912…`, `+98912…`, `98912…`, and `912…` are the same subscriber. Each customer has three phone fields, and a call matches when any of those fields normalizes to the call number. A call is associated only when exactly one customer has that key and that customer is not archived or in Trash. Unknown numbers are stored on a delivery row and are not attached. A number shared across customers, on any of the three fields and including an archived or trashed record, is ambiguous and is not attached.
+Iranian numbers `0912…`, `+98912…`, `98912…`, and `912…` are the same subscriber. Each customer has three phone fields, and a call matches when any of those fields normalizes to the call number. A call is associated only when exactly one customer has that key and that customer is not archived or in Trash. Unknown numbers are stored on a delivery row and are not attached. A number shared across customers, on any of the three fields and including an archived or trashed record, is ambiguous and is not attached. New duplicates cannot be entered; a shared number only survives from records saved before phone uniqueness was enforced.
 
 - `call.answered`, and provider status `answered`, map to call outcome `answered` and customer status `رد شده` (Rejected).
 - `busy`, `failed`, `missed`, and `no_answer` map to call outcome `call_again` and customer status `تماس مجدد` (Call again).
@@ -83,7 +105,7 @@ Iranian numbers `0912…`, `+98912…`, `98912…`, and `912…` are the same su
 
 ## Open product decisions
 
-- Phone uniqueness and address structure (all fields remain optional). Noghtefone matching normalizes Iranian number forms; other uniqueness rules are still open. The exact provider payload fields are listed in `docs/noghtefone-integration.md`.
+- How pre-existing duplicate phone numbers are resolved; the exact provider payload fields are listed in `docs/noghtefone-integration.md`.
 - Exact transition behavior for statuses other than the documented archive/trash restore flow.
 - Which hosting scheduler will periodically run `process_customer_lifecycle` and how its failures will be monitored; no deployment target has been selected.
 - Which additional external services will be integrated and which one owns each shared field.

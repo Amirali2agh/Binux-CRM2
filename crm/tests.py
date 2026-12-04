@@ -14,6 +14,7 @@ from django.utils import timezone
 from .forms import CustomerForm
 from .jalali_calendar import build_month
 from .models import CallEvent, CallRecord, CallSyncRun, Customer
+from .test_support import store_phone_without_validation
 
 
 def create_manager_user(username, **kwargs):
@@ -888,6 +889,113 @@ class CustomerWorkflowTests(TestCase):
             response,
             f'href="{reverse("crm:customer_update", args=[full.pk])}#id_phone_secondary"',
         )
+
+    def test_duplicate_phone_is_rejected_and_names_the_existing_customer(self):
+        Customer.objects.create(name="Existing owner", phone="09121234567")
+        response = self.client.post(
+            reverse("crm:customer_create"),
+            self.customer_data(name="Duplicate attempt", phone="09121234567"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("phone", response.context["form"].errors)
+        self.assertContains(response, "«Existing owner»")
+        self.assertContains(response, "قبلاً برای مشتری")
+        self.assertFalse(Customer.objects.filter(name="Duplicate attempt").exists())
+
+    def test_one_iranian_number_counts_as_the_same_number_in_every_format(self):
+        Customer.objects.create(name="Format owner", phone="09121234567")
+        for attempt in ("+989121234567", "989121234567", "9121234567", "۰۹۱۲۱۲۳۴۵۶۷"):
+            with self.subTest(attempt=attempt):
+                response = self.client.post(
+                    reverse("crm:customer_create"),
+                    self.customer_data(name=f"Duplicate {attempt}", phone=attempt),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("phone", response.context["form"].errors)
+        self.assertFalse(
+            Customer.objects.filter(name__startswith="Duplicate ").exists()
+        )
+
+    def test_one_customer_cannot_store_the_same_number_in_two_slots(self):
+        response = self.client.post(
+            reverse("crm:customer_create"),
+            self.customer_data(
+                name="Two slots", phone="09121234567", phone_secondary="+989121234567"
+            ),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("phone_secondary", response.context["form"].errors)
+        self.assertFalse(Customer.objects.filter(name="Two slots").exists())
+
+    def test_duplicate_phone_is_rejected_against_archived_trashed_and_completed_records(self):
+        Customer.objects.create(
+            name="Archived owner", phone="09121110001"
+        ).move_to_archive()
+        Customer.objects.create(
+            name="Trashed owner", phone="09121110002"
+        ).move_to_trash()
+        Customer.objects.create(
+            name="Completed owner",
+            phone="09121110003",
+            status=Customer.Status.COMPLETED,
+        )
+        blocked = (
+            ("09121110001", "در بایگانی"),
+            ("09121110002", "در زباله‌دان"),
+            ("09121110003", "انجام‌شده"),
+        )
+        for phone, location in blocked:
+            with self.subTest(phone=phone):
+                response = self.client.post(
+                    reverse("crm:customer_create"),
+                    self.customer_data(name=f"Duplicate of {phone}", phone=phone),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("phone", response.context["form"].errors)
+                self.assertContains(response, location)
+        self.assertFalse(
+            Customer.objects.filter(name__startswith="Duplicate of").exists()
+        )
+
+    def test_editing_a_customer_into_another_customers_number_is_rejected(self):
+        Customer.objects.create(name="Number owner", phone="09121234567")
+        mover = Customer.objects.create(name="Mover", phone="09121239999")
+        response = self.client.post(
+            reverse("crm:customer_update", args=[mover.pk]),
+            self.customer_data(name="Mover", phone="+989121234567"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("phone", response.context["form"].errors)
+        mover.refresh_from_db()
+        self.assertEqual(mover.phone, "09121239999")
+
+    def test_editing_a_customer_keeps_its_own_number(self):
+        customer = Customer.objects.create(name="Keep number", phone="09121234567")
+        response = self.client.post(
+            reverse("crm:customer_update", args=[customer.pk]),
+            self.customer_data(name="Kept number", phone="09121234567"),
+        )
+        self.assertEqual(response.status_code, 302)
+        customer.refresh_from_db()
+        self.assertEqual(customer.name, "Kept number")
+        self.assertEqual(customer.phone, "09121234567")
+
+    def test_direct_model_writes_also_reject_a_duplicate_number(self):
+        Customer.objects.create(name="Model owner", phone="09121234567")
+        with self.assertRaises(ValidationError):
+            Customer.objects.create(name="Model duplicate", phone="9121234567")
+        self.assertFalse(Customer.objects.filter(name="Model duplicate").exists())
+
+    def test_legacy_duplicate_numbers_do_not_block_unrelated_saves(self):
+        Customer.objects.create(name="Legacy owner", phone="09121234567")
+        legacy = store_phone_without_validation(
+            Customer.objects.create(name="Legacy duplicate"),
+            phone="+989121234567",
+        )
+        legacy.status = Customer.Status.FOLLOW_UP
+        legacy.save(update_fields=("status", "updated_at"))
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.status, Customer.Status.FOLLOW_UP)
 
     def test_status_and_source_choices_match_the_persian_product_labels(self):
         form = CustomerForm()
@@ -1832,7 +1940,9 @@ class NoghteCallSyncCommandTests(TestCase):
         self.assertEqual(lookup.call_args.kwargs["number"], "09121234567")
 
         self.make_customer("9125556677")
-        self.make_customer("+989125556677")
+        store_phone_without_validation(
+            self.make_customer(""), phone="+989125556677"
+        )
         with patch.object(
             NoghteAPIClient, "iter_calls", side_effect=lambda **kwargs: iter([])
         ) as lookup:
@@ -1885,7 +1995,9 @@ class NoghteCallSyncCommandTests(TestCase):
         left = self.make_customer("")
         left.phone_secondary = "09126667777"
         left.save(update_fields=("phone", "phone_secondary", "updated_at"))
-        self.make_customer("+989126667777")
+        store_phone_without_validation(
+            self.make_customer(""), phone="+989126667777"
+        )
         with patch.object(
             NoghteAPIClient, "iter_calls", side_effect=lambda **kwargs: iter([])
         ) as lookup:
@@ -1901,7 +2013,9 @@ class NoghteCallSyncCommandTests(TestCase):
         from .integrations.noghte import NoghteAPIClient
 
         self.make_customer("test-duplicate-number")
-        self.make_customer("test-duplicate-number")
+        store_phone_without_validation(
+            self.make_customer(""), phone="test-duplicate-number"
+        )
         with patch.object(NoghteAPIClient, "iter_calls") as iter_calls:
             self.run_sync()
 
@@ -1913,7 +2027,9 @@ class NoghteCallSyncCommandTests(TestCase):
         from .integrations.noghte import NoghteAPIClient
 
         self.make_customer("test-shared-number")
-        archived = self.make_customer("test-shared-number")
+        archived = store_phone_without_validation(
+            self.make_customer(""), phone="test-shared-number"
+        )
         archived.archived_at = self.call_time
         archived.save(update_fields=("archived_at", "updated_at"))
         with patch.object(NoghteAPIClient, "iter_calls") as lookup:
@@ -2597,8 +2713,9 @@ class CustomerPhoneAssignmentTests(TestCase):
         self.assertEqual(customer.assignee_id, self.marketer.pk)
 
     def test_same_customer_matching_in_multiple_fields_is_one_result(self):
-        customer = Customer.objects.create(
-            name="Repeated slot", phone="09120001122", phone_tertiary="09120001122"
+        customer = store_phone_without_validation(
+            Customer.objects.create(name="Repeated slot", phone="09120001122"),
+            phone_tertiary="09120001122",
         )
         response = self.submit()
         customer.refresh_from_db()
@@ -2612,7 +2729,10 @@ class CustomerPhoneAssignmentTests(TestCase):
 
     def test_duplicate_customer_matches_are_rejected_without_mutation(self):
         first = Customer.objects.create(name="Duplicate one", phone="09120001122")
-        second = Customer.objects.create(name="Duplicate two", phone_secondary="09120001122")
+        second = store_phone_without_validation(
+            Customer.objects.create(name="Duplicate two"),
+            phone_secondary="09120001122",
+        )
         response = self.submit()
         self.assertContains(response, "چند مشتری")
         first.refresh_from_db()
