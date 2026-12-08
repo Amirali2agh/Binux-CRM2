@@ -105,6 +105,27 @@ class ImportPlanTests(TestCase):
 
         self.assertEqual(plan.rows[0].notes, "منبع: https://neshan.org/maps/places/x")
 
+    def test_explicit_notes_and_address_survive_the_plan(self):
+        plan = build_plan(
+            [
+                row(
+                    phone="09120000003",
+                    notes="سال تاسیس: ۱۴۰۲ | تخمین کارکنان: ۵ تا ۱۵ نفر",
+                    address="تهران، خیابان ولیعصر، پلاک ۱",
+                )
+            ]
+        )
+
+        self.assertEqual(plan.rows[0].notes, "سال تاسیس: ۱۴۰۲ | تخمین کارکنان: ۵ تا ۱۵ نفر")
+        self.assertEqual(plan.rows[0].address, "تهران، خیابان ولیعصر، پلاک ۱")
+
+    def test_source_url_only_fills_an_empty_note(self):
+        plan = build_plan(
+            [row(phone="09120000004", notes="یادداشت دستی", source_url="https://x.example/y")]
+        )
+
+        self.assertEqual(plan.rows[0].notes, "یادداشت دستی")
+
     def test_empty_and_oversized_batches_are_rejected(self):
         with self.assertRaises(BatchRejected):
             build_plan([])

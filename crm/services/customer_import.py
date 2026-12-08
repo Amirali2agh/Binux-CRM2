@@ -29,7 +29,7 @@ INVALID = "invalid"
 
 # Only these fields come from a proposal row. Status, category, and assignment
 # are fixed by the import path, so they are not validated here.
-VALIDATED_FIELDS = ("name", "business_name", "business_type", "phone", "source", "notes")
+VALIDATED_FIELDS = ("name", "business_name", "business_type", "phone", "source", "notes", "address")
 
 SOURCE_ALIASES: dict[str, str] = {
     Customer.Source.PHONE.label: Customer.Source.PHONE.value,
@@ -106,6 +106,7 @@ class PlannedRow:
     source: str
     notes: str
     status: str
+    address: str = ""
     reason: str = ""
     existing_customer_number: str = ""
 
@@ -120,6 +121,7 @@ class PlannedRow:
             "phone": self.phone,
             "source": self.source,
             "notes": self.notes,
+            "address": self.address,
             "status": Customer.Status.NO_CONTACT,
             "category": Customer.Category.UNCATEGORIZED,
         }
@@ -222,8 +224,9 @@ def build_plan(raw_rows: Iterable[Mapping[str, Any]] | None) -> ImportPlan:
             business_type=_text(raw.get("business_type")),
             phone=_text(raw.get("phone")),
             source=_source(raw.get("source")),
-            notes=_notes(raw.get("source_url")),
+            notes=_text(raw.get("notes")) or _notes(raw.get("source_url")),
             status=READY,
+            address=_text(raw.get("address")),
         )
         keys = row.phone_keys()
 
