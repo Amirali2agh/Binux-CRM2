@@ -29,7 +29,7 @@ INVALID = "invalid"
 
 # Only these fields come from a proposal row. Status, category, and assignment
 # are fixed by the import path, so they are not validated here.
-VALIDATED_FIELDS = ("name", "business_name", "business_type", "phone", "source", "notes")
+VALIDATED_FIELDS = ("name", "business_name", "business_type", "phone", "source", "notes", "category", "email", "website")
 
 SOURCE_ALIASES: dict[str, str] = {
     Customer.Source.PHONE.label: Customer.Source.PHONE.value,
@@ -37,6 +37,17 @@ SOURCE_ALIASES: dict[str, str] = {
     Customer.Source.IN_PERSON.label: Customer.Source.IN_PERSON.value,
     Customer.Source.OTHER.label: Customer.Source.OTHER.value,
     **{choice.value: choice.value for choice in Customer.Source},
+}
+
+CATEGORY_ALIASES: dict[str, str] = {
+    Customer.Category.MICRO_BUSINESS.label: Customer.Category.MICRO_BUSINESS.value,
+    Customer.Category.COMPANY.label: Customer.Category.COMPANY.value,
+    Customer.Category.CRM.label: Customer.Category.CRM.value,
+    Customer.Category.ERP.label: Customer.Category.ERP.value,
+    Customer.Category.UNCATEGORIZED.label: Customer.Category.UNCATEGORIZED.value,
+    **{choice.value: choice.value for choice in Customer.Category},
+    "micro_business": Customer.Category.MICRO_BUSINESS.value,
+    "company": Customer.Category.COMPANY.value,
 }
 
 
@@ -55,6 +66,13 @@ def _source(value: Any) -> str:
     if not raw:
         return ""
     return SOURCE_ALIASES.get(raw) or SOURCE_ALIASES.get(raw.lower()) or Customer.Source.OTHER.value
+
+
+def _category(value: Any) -> str:
+    raw = _text(value)
+    if not raw:
+        return Customer.Category.UNCATEGORIZED.value
+    return CATEGORY_ALIASES.get(raw) or CATEGORY_ALIASES.get(raw.lower()) or Customer.Category.UNCATEGORIZED.value
 
 
 def _notes(source_url: Any) -> str:
@@ -106,6 +124,9 @@ class PlannedRow:
     source: str
     notes: str
     status: str
+    email: str = ""
+    website: str = ""
+    category: str = ""
     reason: str = ""
     existing_customer_number: str = ""
 
@@ -121,7 +142,9 @@ class PlannedRow:
             "source": self.source,
             "notes": self.notes,
             "status": Customer.Status.NO_CONTACT,
-            "category": Customer.Category.UNCATEGORIZED,
+            "category": self.category or Customer.Category.UNCATEGORIZED.value,
+            "email": self.email,
+            "website": self.website,
         }
 
     def payload(self) -> dict[str, Any]:
@@ -224,6 +247,9 @@ def build_plan(raw_rows: Iterable[Mapping[str, Any]] | None) -> ImportPlan:
             source=_source(raw.get("source")),
             notes=_notes(raw.get("source_url")),
             status=READY,
+            email=_text(raw.get("email")),
+            website=_text(raw.get("website")),
+            category=_category(raw.get("category")),
         )
         keys = row.phone_keys()
 

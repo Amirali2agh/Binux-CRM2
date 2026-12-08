@@ -62,6 +62,8 @@ class Customer(models.Model):
     phone = models.CharField("شماره تلفن", max_length=64, blank=True)
     phone_secondary = models.CharField("شماره تلفن دوم", max_length=64, blank=True)
     phone_tertiary = models.CharField("شماره تلفن سوم", max_length=64, blank=True)
+    email = models.EmailField("ایمیل", max_length=254, blank=True)
+    website = models.URLField("وب‌سایت", max_length=500, blank=True)
     status = models.CharField(
         "وضعیت", max_length=20, choices=Status.choices, default=Status.NO_CONTACT,
         blank=True,

@@ -123,7 +123,7 @@ class CustomerForm(forms.ModelForm):
         model = Customer
         fields = (
             "name", "business_type", "business_name", "category", "phone",
-            "phone_secondary", "phone_tertiary", "status", "source", "address",
+            "phone_secondary", "phone_tertiary", "email", "website", "status", "source", "address",
             "notes", "assignee",
         )
         widgets = {
@@ -133,6 +133,8 @@ class CustomerForm(forms.ModelForm):
             "phone": forms.TextInput(attrs={"inputmode": "tel"}),
             "phone_secondary": forms.TextInput(attrs={"inputmode": "tel"}),
             "phone_tertiary": forms.TextInput(attrs={"inputmode": "tel"}),
+            "email": forms.EmailInput(attrs={"dir": "ltr", "placeholder": "example@domain.com"}),
+            "website": forms.URLInput(attrs={"dir": "ltr", "placeholder": "https://example.com"}),
             "address": forms.Textarea(attrs={"rows": 3}),
             "notes": forms.Textarea(attrs={"rows": 4}),
         }
