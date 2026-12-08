@@ -9,9 +9,9 @@ from .models import CallEvent, Customer
 
 @admin.register(Customer, site=crm_admin_site)
 class CustomerAdmin(admin.ModelAdmin):
-    list_display = ("name", "business_name", "phone", "status", "assignee")
+    list_display = ("name", "business_name", "phone", "email", "website", "status", "assignee")
     list_filter = ("status", "source", "archived_at", "trashed_at")
-    search_fields = ("name", "business_name", "phone")
+    search_fields = ("name", "business_name", "phone", "email", "website")
     autocomplete_fields = ("assignee",)
 
 
